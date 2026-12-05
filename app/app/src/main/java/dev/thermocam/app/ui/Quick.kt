@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -30,12 +31,13 @@ import dev.thermocam.app.core.*
 import kotlin.math.abs
 import kotlin.math.floor
 
-/** Atalhos da tela principal: medir, escolher as miras, travar escala e apagar marcações. */
+/** Atalhos da tela principal: medir, paleta, miras, travar escala e apagar marcações. */
 @Composable
 fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Unit, onSelect: (Int?) -> Unit) {
     if (engine.scene == null) return
     val s = engine.settings
     var crosses by remember { mutableStateOf(false) }
+    var palettes by remember { mutableStateOf(false) }
 
     if (tool == Tool.ERASE) {
         Row(
@@ -82,26 +84,6 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
     val locked = s.image.scaleMode != ScaleMode.AUTO
 
     @Composable
-    fun toolPill(target: Tool, label: String, hint: String) {
-        val active = tool == target
-        Row(
-            Modifier.clip(RoundedCornerShape(12.dp))
-                .background(if (active) Accent.copy(alpha = 0.2f) else Card)
-                .border(1.dp, if (active) Accent else Hairline, RoundedCornerShape(12.dp))
-                .clickable {
-                    onSelect(null)
-                    if (active) onTool(Tool.MOVE) else { onTool(target); engine.message = hint }
-                }.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Icon(target.icon, label, tint = if (active) Accent else Color.White, modifier = Modifier.size(16.dp))
-            Text(label, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (active) Accent else Color.White, maxLines = 1)
-        }
-    }
-
-    @Composable
     fun iconToggle(
         icon: ImageVector,
         description: String,
@@ -111,31 +93,57 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
         onClick: () -> Unit,
     ) {
         Box(
-            Modifier.clip(RoundedCornerShape(12.dp))
+            Modifier.clip(RoundedCornerShape(10.dp))
                 .background(if (active) tint.copy(alpha = 0.18f) else Card)
-                .border(1.dp, if (active) tint.copy(alpha = 0.6f) else Hairline, RoundedCornerShape(12.dp))
-                .clickable(onClick = onClick).padding(horizontal = 9.dp, vertical = 6.dp),
+                .border(1.dp, if (active) tint.copy(alpha = 0.6f) else Hairline, RoundedCornerShape(10.dp))
+                .clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 Icon(icon, description, tint = tint, modifier = Modifier.size(17.dp))
                 if (badge != null) Text(badge, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tint, style = tnumStyle())
             }
         }
     }
 
+    @Composable
+    fun toolIcon(target: Tool, description: String, hint: String) {
+        val active = tool == target
+        iconToggle(target.icon, description, active, tint = if (active) Accent else Color.White) {
+            onSelect(null)
+            if (active) onTool(Tool.MOVE) else { onTool(target); engine.message = hint }
+        }
+    }
+
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(18.dp)).background(Panel)
-            .border(1.dp, Hairline, RoundedCornerShape(18.dp))
-            .horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 5.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(16.dp)).background(Panel)
+            .border(1.dp, Hairline, RoundedCornerShape(16.dp))
+            .horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        toolPill(Tool.POINT, "Ponto", "Toque na imagem para medir. Toque num ponto para removê-lo.")
-        toolPill(Tool.RECT, "Área", "Arraste na imagem para medir uma área.")
-        toolPill(Tool.LINE, "Linha", "Arraste na imagem para traçar um perfil térmico.")
-        Box(Modifier.width(1.dp).height(20.dp).background(Hairline))
+        toolIcon(Tool.POINT, "Ponto", "Toque na imagem para medir. Toque num ponto para removê-lo.")
+        toolIcon(Tool.RECT, "Área", "Arraste na imagem para medir uma área.")
+        toolIcon(Tool.LINE, "Linha", "Arraste na imagem para traçar um perfil térmico.")
+        Box(Modifier.width(1.dp).height(18.dp).background(Hairline))
+        Box {
+            iconToggle(Icons.Rounded.Palette, "Paleta", false, tint = Color.White) { palettes = true }
+            DropdownMenu(palettes, { palettes = false }) {
+                PALETTES.forEachIndexed { idx, p ->
+                    val selected = idx == s.image.palette
+                    DropdownMenuItem(
+                        text = { Text(p.name, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) },
+                        onClick = { engine.edit { it.copy(palette = idx) }; palettes = false },
+                        leadingIcon = {
+                            Box(Modifier.size(28.dp, 14.dp).clip(RoundedCornerShape(4.dp))
+                                .background(Brush.horizontalGradient(p.stops.map { Color(0xFF000000 or it.toLong()) })))
+                        },
+                        trailingIcon = if (selected) { { Icon(Icons.Rounded.Check, null, tint = Accent, modifier = Modifier.size(16.dp)) } } else null,
+                    )
+                }
+            }
+        }
         Box {
             iconToggle(Icons.Rounded.CenterFocusWeak, "Miras", anyCross) { crosses = true }
             DropdownMenu(crosses, { crosses = false }) {

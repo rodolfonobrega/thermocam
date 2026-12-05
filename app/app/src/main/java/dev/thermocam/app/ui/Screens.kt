@@ -150,22 +150,56 @@ fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (
     val context = LocalContext.current
     var items by remember { mutableStateOf(engine.library.list()) }
     var removing by remember { mutableStateOf<Capture?>(null) }
+    var removingMany by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Capture?>(null) }
     var showing by remember { mutableStateOf<Capture?>(null) }
     var picking by remember { mutableStateOf(false) }
     var first by remember { mutableStateOf<Capture?>(null) }
+    var selecting by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    BackHandler(enabled = selecting || picking) {
+        selecting = false; selectedIds = emptySet(); picking = false; first = null
+    }
     editing?.let { c ->
         NoteDialog(c.title, c.info.optString("note"), { editing = null }) { title, note ->
             engine.library.annotate(c, title, note); items = engine.library.list()
         }
     }
-    if (items.size >= 2) Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedButton({ picking = !picking; first = null }) {
-            Icon(if (picking) Icons.Rounded.Close else Icons.Rounded.Compare, null, Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(if (picking) "Cancelar comparação" else "Antes e depois")
+    if (items.isNotEmpty()) Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (selecting) {
+            Text("${selectedIds.size} sel.", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Accent, style = tnumStyle())
+            Spacer(Modifier.weight(1f))
+            OutlinedButton({ selectedIds = if (selectedIds.size == items.size) emptySet() else items.map { it.id }.toSet() }) {
+                Text(if (selectedIds.size == items.size) "Nenhuma" else "Todas")
+            }
+            OutlinedButton({ removingMany = true }, enabled = selectedIds.isNotEmpty()) {
+                Icon(Icons.Rounded.DeleteOutline, null, tint = if (selectedIds.isNotEmpty()) Hot else Muted, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Apagar", color = if (selectedIds.isNotEmpty()) Hot else Muted)
+            }
+            IconButton({ selecting = false; selectedIds = emptySet() }) {
+                Icon(Icons.Rounded.Close, "Cancelar seleção")
+            }
+        } else {
+            if (items.size >= 2) {
+                OutlinedButton({ picking = !picking; first = null }) {
+                    Icon(if (picking) Icons.Rounded.Close else Icons.Rounded.Compare, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (picking) "Cancelar" else "Antes e depois")
+                }
+            }
+            if (picking) Text(if (first == null) "Toque na primeira" else "Toque na segunda", fontSize = 12.sp, color = Accent)
+            Spacer(Modifier.weight(1f))
+            OutlinedButton({ selecting = true; picking = false; first = null }) {
+                Icon(Icons.Rounded.Checklist, null, Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Selecionar")
+            }
         }
-        if (picking) Text(if (first == null) "Toque na primeira" else "Toque na segunda", fontSize = 12.sp, color = Accent)
     }
     if (items.isEmpty()) Column(
         Modifier.fillMaxWidth().padding(32.dp),
@@ -182,11 +216,16 @@ fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (
         items(items, key = { it.id }) { c ->
             val image = remember(c.id) { BitmapFactory.decodeFile(c.thumbnail.path)?.asImageBitmap() }
             val isFirst = first?.id == c.id
+            val isSelected = selecting && c.id in selectedIds
             Column(
-                Modifier.clip(RoundedCornerShape(14.dp)).background(if (isFirst) Card else Panel)
-                    .border(if (isFirst) 2.dp else 1.dp, if (isFirst) Accent else Hairline, RoundedCornerShape(14.dp))
+                Modifier.clip(RoundedCornerShape(14.dp)).background(if (isFirst || isSelected) Card else Panel)
+                    .border(if (isFirst || isSelected) 2.dp else 1.dp, if (isFirst || isSelected) Accent else Hairline, RoundedCornerShape(14.dp))
                     .clickable {
-                        if (!picking) { if (c.kind == "pano") panorama(c) else { engine.open(c); onBack() } } else if (c.kind.isEmpty()) {
+                        if (selecting) {
+                            selectedIds = if (c.id in selectedIds) selectedIds - c.id else selectedIds + c.id
+                        } else if (!picking) {
+                            if (c.kind == "pano") panorama(c) else { engine.open(c); onBack() }
+                        } else if (c.kind.isEmpty()) {
                             val a = first
                             if (a == null) first = c else if (a.id != c.id) { picking = false; first = null; if (a.time <= c.time) compare(a, c) else compare(c, a) }
                         }
@@ -194,6 +233,16 @@ fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (
             ) {
                 Box(Modifier.fillMaxWidth().aspectRatio(0.8f)) {
                     if (image != null) Image(image, c.id, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    if (selecting) {
+                        Box(
+                            Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp).clip(CircleShape)
+                                .background(if (isSelected) Accent else Color(0x99090B10))
+                                .border(1.5.dp, if (isSelected) Accent else Color.White, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (isSelected) Icon(Icons.Rounded.Check, null, tint = Color(0xFF2A1000), modifier = Modifier.size(16.dp))
+                        }
+                    }
                     if (c.kind == "video") Row(
                         Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(8.dp))
                             .background(Color(0xB8090B10)).padding(horizontal = 6.dp, vertical = 2.dp),
@@ -259,5 +308,17 @@ fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (
             text = { Text("Os dados brutos são apagados. As cópias na galeria, se houver, continuam lá.") },
             confirmButton = { TextButton({ engine.library.delete(c); items = engine.library.list(); removing = null }) { Text("Apagar") } },
             dismissButton = { TextButton({ removing = null }) { Text("Cancelar") } })
+    }
+    if (removingMany) {
+        AlertDialog(onDismissRequest = { removingMany = false }, title = { Text("Apagar ${selectedIds.size} capturas?") },
+            text = { Text("Os dados brutos selecionados serão apagados. As cópias na galeria, se houver, continuam lá.") },
+            confirmButton = {
+                TextButton({
+                    items.filter { it.id in selectedIds }.forEach { engine.library.delete(it) }
+                    items = engine.library.list()
+                    selecting = false; selectedIds = emptySet(); removingMany = false
+                }) { Text("Apagar", color = Hot) }
+            },
+            dismissButton = { TextButton({ removingMany = false }) { Text("Cancelar") } })
     }
 }

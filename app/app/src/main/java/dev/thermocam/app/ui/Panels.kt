@@ -396,11 +396,15 @@ fun MorePanel(engine: Engine, requestCamera: () -> Unit, openCalibration: () -> 
     }
     EmissivityFinder(engine)
     Title("Captura automática de recordes")
-    Hint("Tira uma foto ao começar e outra cada vez que a temperatura passar do recorde. Olha a imagem inteira.")
+    Hint("Tira uma foto ao começar e outra cada vez que a temperatura passar do recorde. Pode olhar a imagem inteira ou só as marcações.")
+    val searching = engine.recordStatus != null
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val searching = engine.recordStatus != null
         FilterChip(engine.settings.recordHigh, { engine.update(engine.settings.copy(recordHigh = !engine.settings.recordHigh)) }, { Text("Nova máxima") }, enabled = !searching)
         FilterChip(engine.settings.recordLow, { engine.update(engine.settings.copy(recordLow = !engine.settings.recordLow)) }, { Text("Nova mínima") }, enabled = !searching)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(!engine.settings.recordInShapes, { engine.update(engine.settings.copy(recordInShapes = false)) }, { Text("Imagem inteira") }, enabled = !searching)
+        FilterChip(engine.settings.recordInShapes, { engine.update(engine.settings.copy(recordInShapes = true)) }, { Text("Só nas marcações") }, enabled = !searching)
     }
     Knob("Variação mínima", engine.settings.recordStep, 0.3f..10f, formatValue(engine.settings.recordStep, true, true, engine.settings.unit).removePrefix("+"),
         "Quanto precisa superar o recorde para tirar outra. A leitura tem de se manter por 1 segundo; há no mínimo 5 segundos entre fotos e no máximo 50.") { v ->

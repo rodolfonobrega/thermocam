@@ -2,22 +2,35 @@ package dev.thermocam.app.ui
 
 import android.graphics.Matrix
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import dev.thermocam.app.*
 import dev.thermocam.app.core.*
@@ -63,132 +76,152 @@ fun ThermalSurface(
     val renderer = remember { Renderer(density) }
     var view by remember { mutableStateOf(Viewport()) }
     var draft by remember { mutableStateOf<Shape?>(null) }
+    var loupe by remember { mutableStateOf<Pt?>(null) }
     val currentTool by rememberUpdatedState(tool)
     val currentSelected by rememberUpdatedState(selectedId)
     val select by rememberUpdatedState(onSelect)
     val changeTool by rememberUpdatedState(onToolChange)
     val idle by rememberUpdatedState(onIdleTap)
 
-    Canvas(modifier.clipToBounds().pointerInput(Unit) {
-        var lastTap = 0L
-        awaitEachGesture {
-            val down = awaitFirstDown()
-            val w = size.width.toFloat()
-            val h = size.height.toFloat()
-            fun inverse() = Matrix().also { renderer.matrix(engine.settings, engine.quarter, w, h, view).invert(it) }
-            val toSensor = inverse()
-            fun sensor(o: Offset): Pt {
-                val p = floatArrayOf(o.x, o.y); toSensor.mapPoints(p)
-                return Pt(p[0].coerceIn(0f, SENSOR_W.toFloat()), p[1].coerceIn(0f, SENSOR_H.toFloat()))
-            }
-            val start = sensor(down.position)
-            val reach = floatArrayOf(22f * density).also { v -> floatArrayOf(v[0], 0f).also { toSensor.mapVectors(it); v[0] = hypot(it[0], it[1]) } }[0]
-            val grabbed = if (currentTool == Tool.MOVE) engine.shapes.lastOrNull { hit(it, start.x, start.y, reach) } else null
-            val path = arrayListOf(start)
-            var pinching = false
-            var travelled = 0f
-            var last = down.position
-            var held = false
-            var upTime = down.uptimeMillis
-            while (true) {
-                val event = awaitPointerEvent()
-                val pressed = event.changes.filter { it.pressed }
-                upTime = event.changes.first().uptimeMillis
-                if (pressed.size >= 2) {
-                    pinching = true; draft = null
-                    val zoom = (view.zoom * event.calculateZoom()).coerceIn(1f, 8f)
-                    val pan = event.calculatePan()
-                    view = Viewport(zoom, (view.panX + pan.x).coerceIn(-w * (zoom - 1), w * (zoom - 1)),
-                        (view.panY + pan.y).coerceIn(-h * (zoom - 1), h * (zoom - 1)))
-                    event.changes.forEach { it.consume() }
-                    continue
+    Box(modifier) {
+        Canvas(Modifier.fillMaxSize().clipToBounds().pointerInput(Unit) {
+            var lastTap = 0L
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                val w = size.width.toFloat()
+                val h = size.height.toFloat()
+                fun inverse() = Matrix().also { renderer.matrix(engine.settings, engine.quarter, w, h, view).invert(it) }
+                val toSensor = inverse()
+                fun sensor(o: Offset): Pt {
+                    val p = floatArrayOf(o.x, o.y); toSensor.mapPoints(p)
+                    return Pt(p[0].coerceIn(0f, SENSOR_W.toFloat()), p[1].coerceIn(0f, SENSOR_H.toFloat()))
                 }
-                if (pressed.isEmpty()) break
-                if (pinching) continue
-                val c = pressed[0]
-                val delta = c.position - last
-                last = c.position
-                travelled += abs(delta.x) + abs(delta.y)
-                val here = sensor(c.position)
-                val moved = travelled > 10f * density
-                if (!moved && !held && grabbed != null && c.uptimeMillis - down.uptimeMillis > 600) {
-                    held = true
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    if (currentSelected == grabbed.id) select(null)
-                    engine.changeShapes(engine.shapes.filter { it.id != grabbed.id })
-                }
-                if (held) continue
-                when (currentTool) {
-                    Tool.MOVE -> if (grabbed != null) {
-                        if (moved) {
-                            val shifted = grabbed.moved(here.x - start.x, here.y - start.y)
-                            engine.changeShapes(engine.shapes.map { if (it.id == grabbed.id) shifted else it })
-                        }
-                    } else if (engine.settings.fusion == Fusion.SPLIT && moved) {
-                        val m = renderer.matrix(engine.settings, engine.quarter, w, h, view)
-                        val area = android.graphics.RectF(0f, 0f, SENSOR_W.toFloat(), SENSOR_H.toFloat()).also { m.mapRect(it) }
-                        engine.update(engine.settings.copy(split = ((c.position.x - area.left) / area.width()).coerceIn(0f, 1f)))
-                    } else if (view.zoom > 1f) view = view.copy(panX = view.panX + delta.x, panY = view.panY + delta.y)
-                    Tool.POINT -> draft = Shape(0, ShapeKind.POINT, listOf(here))
-                    Tool.RECT -> draft = Shape(0, ShapeKind.RECT, listOf(start, here))
-                    Tool.ELLIPSE -> draft = Shape(0, ShapeKind.ELLIPSE, listOf(start, here))
-                    Tool.LINE -> draft = Shape(0, ShapeKind.LINE, listOf(start, here))
-                    Tool.POLYGON -> {
-                        if (hypot(here.x - path.last().x, here.y - path.last().y) > 2.5f && path.size < 120) path += here
-                        draft = Shape(0, ShapeKind.POLYGON, path.toList())
+                val start = sensor(down.position)
+                val reach = floatArrayOf(22f * density).also { v -> floatArrayOf(v[0], 0f).also { toSensor.mapVectors(it); v[0] = hypot(it[0], it[1]) } }[0]
+                val grabbed = if (currentTool == Tool.MOVE) engine.shapes.lastOrNull { hit(it, start.x, start.y, reach) } else null
+                if (currentTool == Tool.POINT) loupe = start
+                val path = arrayListOf(start)
+                var pinching = false
+                var travelled = 0f
+                var last = down.position
+                var held = false
+                var upTime = down.uptimeMillis
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val pressed = event.changes.filter { it.pressed }
+                    upTime = event.changes.first().uptimeMillis
+                    if (pressed.size >= 2) {
+                        pinching = true; draft = null; loupe = null
+                        val zoom = (view.zoom * event.calculateZoom()).coerceIn(1f, 8f)
+                        val pan = event.calculatePan()
+                        view = Viewport(zoom, (view.panX + pan.x).coerceIn(-w * (zoom - 1), w * (zoom - 1)),
+                            (view.panY + pan.y).coerceIn(-h * (zoom - 1), h * (zoom - 1)))
+                        event.changes.forEach { it.consume() }
+                        continue
                     }
-                    Tool.ERASE -> {}
-                }
-                c.consume()
-            }
-            val made = draft
-            draft = null
-            if (pinching || held) return@awaitEachGesture
-            when {
-                currentTool == Tool.ERASE && travelled <= 10f * density -> {
-                    val doomed = engine.shapes.lastOrNull { hit(it, start.x, start.y, reach) }
-                    if (doomed != null) {
+                    if (pressed.isEmpty()) break
+                    if (pinching) continue
+                    val c = pressed[0]
+                    val delta = c.position - last
+                    last = c.position
+                    travelled += abs(delta.x) + abs(delta.y)
+                    val here = sensor(c.position)
+                    val moved = travelled > 10f * density
+                    if (!moved && !held && grabbed != null && c.uptimeMillis - down.uptimeMillis > 600) {
+                        held = true; loupe = null
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        if (currentSelected == doomed.id) select(null)
-                        val remaining = engine.shapes.filter { it.id != doomed.id }
-                        engine.changeShapes(remaining)
-                        if (remaining.isEmpty()) changeTool(Tool.MOVE)
+                        if (currentSelected == grabbed.id) select(null)
+                        engine.changeShapes(engine.shapes.filter { it.id != grabbed.id })
+                    }
+                    if (held) continue
+                    when (currentTool) {
+                        Tool.MOVE -> if (grabbed != null) {
+                            if (moved) {
+                                if (grabbed.kind == ShapeKind.POINT) loupe = here
+                                val shifted = grabbed.moved(here.x - start.x, here.y - start.y)
+                                engine.changeShapes(engine.shapes.map { if (it.id == grabbed.id) shifted else it })
+                            }
+                        } else if (engine.settings.fusion == Fusion.SPLIT && moved) {
+                            val m = renderer.matrix(engine.settings, engine.quarter, w, h, view)
+                            val area = android.graphics.RectF(0f, 0f, SENSOR_W.toFloat(), SENSOR_H.toFloat()).also { m.mapRect(it) }
+                            engine.update(engine.settings.copy(split = ((c.position.x - area.left) / area.width()).coerceIn(0f, 1f)))
+                        } else if (view.zoom > 1f) view = view.copy(panX = view.panX + delta.x, panY = view.panY + delta.y)
+                        Tool.POINT -> { draft = Shape(0, ShapeKind.POINT, listOf(here)); loupe = here }
+                        Tool.RECT -> draft = Shape(0, ShapeKind.RECT, listOf(start, here))
+                        Tool.ELLIPSE -> draft = Shape(0, ShapeKind.ELLIPSE, listOf(start, here))
+                        Tool.LINE -> draft = Shape(0, ShapeKind.LINE, listOf(start, here))
+                        Tool.POLYGON -> {
+                            if (hypot(here.x - path.last().x, here.y - path.last().y) > 2.5f && path.size < 120) path += here
+                            draft = Shape(0, ShapeKind.POLYGON, path.toList())
+                        }
+                        Tool.ERASE -> {}
+                    }
+                    c.consume()
+                }
+                val made = draft
+                draft = null
+                loupe = null
+                if (pinching || held) return@awaitEachGesture
+                when {
+                    currentTool == Tool.ERASE && travelled <= 10f * density -> {
+                        val doomed = engine.shapes.lastOrNull { hit(it, start.x, start.y, reach) }
+                        if (doomed != null) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (currentSelected == doomed.id) select(null)
+                            val remaining = engine.shapes.filter { it.id != doomed.id }
+                            engine.changeShapes(remaining)
+                            if (remaining.isEmpty()) changeTool(Tool.MOVE)
+                        }
+                    }
+                    // um toque em cima de um ponto existente o remove
+                    currentTool == Tool.POINT -> {
+                        val old = if (travelled > 10f * density) null
+                            else engine.shapes.lastOrNull { it.kind == ShapeKind.POINT && hit(it, start.x, start.y, reach * 0.75f) }
+                        if (old != null) engine.changeShapes(engine.shapes.filter { it.id != old.id })
+                        else engine.addShape(Shape(0, ShapeKind.POINT, listOf(made?.points?.get(0) ?: start)))
+                    }
+                    made != null && made.kind == ShapeKind.POLYGON -> if (made.points.size >= 3) engine.addShape(made)
+                    made != null -> if (hypot(made.points[1].x - made.points[0].x, made.points[1].y - made.points[0].y) > 3f) engine.addShape(made)
+                    currentTool == Tool.MOVE && travelled <= 10f * density -> {
+                        if (grabbed != null) select(if (currentSelected == grabbed.id) null else grabbed.id)
+                        else {
+                            if (upTime - lastTap < 350) view = Viewport()
+                            else if (currentSelected != null) select(null)
+                            else idle()
+                            lastTap = upTime
+                        }
                     }
                 }
-                // um toque em cima de um ponto existente o remove
-                currentTool == Tool.POINT -> {
-                    val old = if (travelled > 10f * density) null
-                        else engine.shapes.lastOrNull { it.kind == ShapeKind.POINT && hit(it, start.x, start.y, reach * 0.75f) }
-                    if (old != null) engine.changeShapes(engine.shapes.filter { it.id != old.id })
-                    else engine.addShape(Shape(0, ShapeKind.POINT, listOf(made?.points?.get(0) ?: start)))
-                }
-                made != null && made.kind == ShapeKind.POLYGON -> if (made.points.size >= 3) engine.addShape(made)
-                made != null -> if (hypot(made.points[1].x - made.points[0].x, made.points[1].y - made.points[0].y) > 3f) engine.addShape(made)
-                currentTool == Tool.MOVE && travelled <= 10f * density -> {
-                    if (grabbed != null) select(if (currentSelected == grabbed.id) null else grabbed.id)
-                    else {
-                        if (upTime - lastTap < 350) view = Viewport()
-                        else if (currentSelected != null) select(null)
-                        else idle()
-                        lastTap = upTime
-                    }
+            }
+        }) {
+            val scene = engine.scene ?: return@Canvas
+            val quarter = engine.quarter
+            val shown = Scene(scene.out, scene.bitmap, engine.settings, engine.shapes, scene.visible, scene.frame)
+            drawIntoCanvas {
+                renderer.draw(
+                    it.nativeCanvas, size.width, size.height, shown, quarter, view, draft,
+                    selectedId = selectedId, erasing = tool == Tool.ERASE, loupe = loupe,
+                )
+                // área de medição da calibração, um pouco maior que os 5x5 pixels usados
+                if (target) {
+                    val box = android.graphics.RectF(SENSOR_W / 2 - 4f, SENSOR_H / 2 - 4f, SENSOR_W / 2 + 5f, SENSOR_H / 2 + 5f)
+                    renderer.matrix(engine.settings, quarter, size.width, size.height, view).mapRect(box)
+                    it.nativeCanvas.drawRect(box, android.graphics.Paint().apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = 2f * density; color = 0xff00e676.toInt() })
                 }
             }
         }
-    }) {
-        val scene = engine.scene ?: return@Canvas
-        val quarter = engine.quarter
-        val shown = Scene(scene.out, scene.bitmap, engine.settings, engine.shapes, scene.visible, scene.frame)
-        drawIntoCanvas {
-            renderer.draw(
-                it.nativeCanvas, size.width, size.height, shown, quarter, view, draft,
-                selectedId = selectedId, erasing = tool == Tool.ERASE,
-            )
-            // área de medição da calibração, um pouco maior que os 5x5 pixels usados
-            if (target) {
-                val box = android.graphics.RectF(SENSOR_W / 2 - 4f, SENSOR_H / 2 - 4f, SENSOR_W / 2 + 5f, SENSOR_H / 2 + 5f)
-                renderer.matrix(engine.settings, quarter, size.width, size.height, view).mapRect(box)
-                it.nativeCanvas.drawRect(box, android.graphics.Paint().apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = 2f * density; color = 0xff00e676.toInt() })
+        if (view.zoom > 1.02f) {
+            Row(
+                Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                    .clip(RoundedCornerShape(16.dp)).background(Color(0xC8090B10))
+                    .border(1.dp, Hairline, RoundedCornerShape(16.dp))
+                    .clickable { view = Viewport() }
+                    .padding(horizontal = 9.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(Icons.Rounded.ZoomOutMap, "Voltar ao zoom 1x", tint = Accent, modifier = Modifier.size(14.dp))
+                Text("%.1f×".format(view.zoom), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White, style = tnumStyle())
             }
         }
     }

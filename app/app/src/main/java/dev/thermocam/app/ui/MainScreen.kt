@@ -127,6 +127,24 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                         )
                         if (engine.scene == null) Empty(engine, actions, Modifier.align(Alignment.Center))
                         Banners(engine, Modifier.align(Alignment.TopCenter))
+                        val out = engine.scene?.out
+                        val results = out?.shapes.orEmpty().filter { (shape, _) -> engine.shapes.any { it.id == shape.id } }
+                        if (out != null && results.size >= 2) {
+                            val a = results[0]
+                            val b = results[1]
+                            val diff = representative(a) - representative(b)
+                            Row(
+                                Modifier.align(Alignment.BottomStart).padding(8.dp)
+                                    .clip(RoundedCornerShape(14.dp)).background(Color(0xC8090B10))
+                                    .border(1.dp, Hairline, RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text("Δ ${a.first.title}−${b.first.title}:", fontSize = 11.sp, color = Accent, fontWeight = FontWeight.SemiBold)
+                                Text(formatValue(diff, out.celsius, true, engine.settings.unit), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, style = tnumStyle())
+                            }
+                        }
                     }
                 }
 
@@ -175,19 +193,19 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
 
 @Composable
 private fun Header(engine: Engine, library: () -> Unit, guide: () -> Unit, settings: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 2.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 2.dp, bottom = 0.dp)) {
         val color = when (engine.source) { Source.LIVE -> Good; Source.FROZEN -> Cold; Source.REVIEW -> Accent; else -> Muted }
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("ThermoCam", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("ThermoCam", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Row(
                     Modifier.clip(RoundedCornerShape(20.dp)).background(Panel)
                         .border(1.dp, Hairline, RoundedCornerShape(20.dp))
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                        .padding(horizontal = 7.dp, vertical = 1.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(color))
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(color))
                     val extra = if (engine.source == Source.LIVE && engine.fps > 0) " · %.0f qps".format(engine.fps) else ""
                     Text(engine.status + extra, color = Muted, fontSize = 10.sp, style = tnumStyle(), maxLines = 1)
                 }
@@ -196,11 +214,11 @@ private fun Header(engine: Engine, library: () -> Unit, guide: () -> Unit, setti
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             @Composable fun navBtn(icon: ImageVector, label: String, onClick: () -> Unit) {
                 Box(
-                    Modifier.size(36.dp).clip(CircleShape).background(Panel)
+                    Modifier.size(32.dp).clip(CircleShape).background(Panel)
                         .border(1.dp, Hairline, CircleShape).clickable(onClick = onClick),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(icon, label, tint = Color.White, modifier = Modifier.size(19.dp))
+                    Icon(icon, label, tint = Color.White, modifier = Modifier.size(17.dp))
                 }
             }
             navBtn(Icons.Rounded.PhotoLibrary, "Biblioteca", library)
@@ -216,29 +234,28 @@ private fun Readouts(engine: Engine) {
     val out = scene.out
     val s = engine.settings
     val unit = s.unit
-    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        @Composable fun card(name: String, icon: ImageVector, v: Float?, color: Color, active: Boolean, onToggle: () -> Unit) {
-            Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Panel)
-                    .border(1.dp, if (active) color.copy(alpha = 0.45f) else Hairline, RoundedCornerShape(14.dp))
-                    .clickable(onClick = onToggle).padding(vertical = 6.dp, horizontal = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        @Composable fun card(label: String, icon: ImageVector, v: Float?, color: Color, active: Boolean, onToggle: () -> Unit) {
+            Row(
+                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Panel)
+                    .border(1.dp, if (active) color.copy(alpha = 0.45f) else Hairline, RoundedCornerShape(12.dp))
+                    .clickable(onClick = onToggle).padding(vertical = 5.dp, horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Icon(icon, null, tint = if (active) color else Muted, modifier = Modifier.size(11.dp))
-                    Text(name, color = if (active) color else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                }
+                Icon(icon, label, tint = if (active) color else Muted, modifier = Modifier.size(13.dp))
+                Spacer(Modifier.width(4.dp))
                 Text(v?.let { formatValue(it, out.celsius, out.difference, unit) } ?: "—",
-                    fontSize = 18.sp, fontWeight = FontWeight.SemiBold, style = tnumStyle(), maxLines = 1)
+                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold, style = tnumStyle(), maxLines = 1)
             }
         }
-        card(if (out.limited) "MÁX. ESCALA" else "MÁXIMA", Icons.Rounded.ArrowUpward, out.shownMax?.value, Hot, s.showHot) {
+        card("Máxima", Icons.Rounded.ArrowUpward, out.shownMax?.value, Hot, s.showHot) {
             engine.update(s.copy(showHot = !s.showHot))
         }
-        card("CENTRO", Icons.Rounded.MyLocation, out.values.v[96 * 256 + 128], Color.White, s.showCenter) {
+        card("Centro", Icons.Rounded.MyLocation, out.values.v[96 * 256 + 128], Color.White, s.showCenter) {
             engine.update(s.copy(showCenter = !s.showCenter))
         }
-        card(if (out.limited) "MÍN. ESCALA" else "MÍNIMA", Icons.Rounded.ArrowDownward, out.shownMin?.value, Cold, s.showCold) {
+        card("Mínima", Icons.Rounded.ArrowDownward, out.shownMin?.value, Cold, s.showCold) {
             engine.update(s.copy(showCold = !s.showCold))
         }
     }
@@ -278,7 +295,7 @@ private fun SideLegend(engine: Engine) {
     var dragging by remember { mutableStateOf<ScaleDragging?>(null) }
     var editing by remember { mutableStateOf<ScaleEdit?>(null) }
     editing?.let { ScaleEditor(engine, it) { editing = null } }
-    Column(Modifier.width(66.dp).fillMaxHeight().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.width(56.dp).fillMaxHeight().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(formatValue(out.scaleHi, out.celsius, out.difference, unit), fontSize = 11.sp, style = tnumStyle(), maxLines = 1,
             modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.HIGH }.padding(horizontal = 4.dp, vertical = 3.dp))
         Canvas(Modifier.weight(1f).width(52.dp).padding(horizontal = 6.dp, vertical = 4.dp)
@@ -327,8 +344,8 @@ private fun Legend(engine: Engine) {
     var dragging by remember { mutableStateOf<ScaleDragging?>(null) }
     var editing by remember { mutableStateOf<ScaleEdit?>(null) }
     editing?.let { ScaleEditor(engine, it) { editing = null } }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
-        Canvas(Modifier.fillMaxWidth().height(38.dp).scaleGestures(engine, false, { dragging = it }) { editing = ScaleEdit.BOTH }.padding(vertical = 4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(26.dp).scaleGestures(engine, false, { dragging = it }) { editing = ScaleEdit.BOTH }.padding(vertical = 2.dp)) {
             val top = size.height * 0.55f
             val peak = maxOf(1, out.histogram.max())
             val bar = size.width / out.histogram.size
@@ -346,37 +363,37 @@ private fun Legend(engine: Engine) {
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(formatValue(out.scaleLo, out.celsius, out.difference, unit), fontSize = 12.sp, style = tnumStyle(),
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.LOW }.padding(vertical = 3.dp))
+            Text(formatValue(out.scaleLo, out.celsius, out.difference, unit), fontSize = 11.sp, style = tnumStyle(),
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.LOW }.padding(vertical = 1.dp))
             val mode = engine.settings.image.scaleMode
             val locked = mode != ScaleMode.AUTO
             Row(
                 Modifier.clip(RoundedCornerShape(10.dp)).background(if (locked) Accent.copy(alpha = 0.14f) else Panel)
                     .border(1.dp, if (locked) Accent.copy(alpha = 0.45f) else Hairline, RoundedCornerShape(10.dp))
-                    .clickable { toggleLock(engine) }.padding(horizontal = 8.dp, vertical = 3.dp),
+                    .clickable { toggleLock(engine) }.padding(horizontal = 8.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (dragging == null) Icon(scaleIcon(mode), null, tint = if (locked) Accent else Muted, modifier = Modifier.size(12.dp))
+                if (dragging == null) Icon(scaleIcon(mode), null, tint = if (locked) Accent else Muted, modifier = Modifier.size(11.dp))
                 Text(
                     dragging?.let { draggedText(engine, it) } ?: scaleName(mode, false),
-                    fontSize = 11.sp, color = if (dragging != null) Color.White else if (locked) Accent else Muted,
+                    fontSize = 10.sp, color = if (dragging != null) Color.White else if (locked) Accent else Muted,
                 )
             }
-            Text(formatValue(out.scaleHi, out.celsius, out.difference, unit), fontSize = 12.sp, style = tnumStyle(), textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.HIGH }.padding(vertical = 3.dp))
+            Text(formatValue(out.scaleHi, out.celsius, out.difference, unit), fontSize = 11.sp, style = tnumStyle(), textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.HIGH }.padding(vertical = 1.dp))
         }
     }
 }
 
 @Composable
 private fun Shutter(engine: Engine) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
         val stopped = engine.source == Source.FROZEN
         val review = engine.source == Source.REVIEW
         val freezeEnabled = engine.source != Source.DEMO && engine.source != Source.NONE
         Box(
-            Modifier.size(50.dp).clip(CircleShape).background(if (stopped) Cold.copy(alpha = 0.18f) else Panel)
+            Modifier.size(44.dp).clip(CircleShape).background(if (stopped) Cold.copy(alpha = 0.18f) else Panel)
                 .border(1.dp, if (stopped) Cold.copy(alpha = 0.6f) else Hairline, CircleShape)
                 .clickable(enabled = freezeEnabled) { engine.toggleFreeze() },
             contentAlignment = Alignment.Center,
@@ -385,19 +402,20 @@ private fun Shutter(engine: Engine) {
                 if (review) Icons.Rounded.Close else if (stopped) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
                 if (review) "Fechar captura" else if (stopped) "Voltar ao vivo" else "Congelar",
                 tint = if (!freezeEnabled) Muted.copy(alpha = 0.4f) else if (stopped) Cold else Color.White,
+                modifier = Modifier.size(20.dp),
             )
         }
         Box(
-            Modifier.size(68.dp).clip(CircleShape)
+            Modifier.size(56.dp).clip(CircleShape)
                 .border(3.dp, if (engine.scene == null) Hairline else Color.White, CircleShape)
-                .padding(6.dp).clip(CircleShape)
+                .padding(5.dp).clip(CircleShape)
                 .background(if (engine.scene == null) Muted.copy(alpha = 0.35f) else Color.White)
                 .clickable(enabled = engine.scene != null) { engine.capture() },
         )
         val recording = engine.recordingSeconds >= 0
         val recordEnabled = recording || engine.source == Source.LIVE
         Box(
-            Modifier.size(50.dp).clip(CircleShape).background(if (recording) DangerSurface else Panel)
+            Modifier.size(44.dp).clip(CircleShape).background(if (recording) DangerSurface else Panel)
                 .border(1.dp, if (recording) Hot else Hairline, CircleShape)
                 .clickable(enabled = recordEnabled) { engine.toggleRecording() },
             contentAlignment = Alignment.Center,
@@ -406,6 +424,7 @@ private fun Shutter(engine: Engine) {
                 if (recording) Icons.Rounded.Stop else Icons.Rounded.Videocam,
                 if (recording) "Parar vídeo" else "Gravar vídeo",
                 tint = if (!recordEnabled) Muted.copy(alpha = 0.4f) else if (recording) Hot else Color.White,
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -415,22 +434,22 @@ private fun Shutter(engine: Engine) {
 private fun TabBar(selected: Tab?, onSelect: (Tab) -> Unit) {
     Column(Modifier.fillMaxWidth().background(Panel)) {
         HorizontalDivider(color = Hairline)
-        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
             for (t in Tab.entries) {
                 val active = selected == t
                 Column(
-                    Modifier.weight(1f).clickable { onSelect(t) }.padding(vertical = 2.dp),
+                    Modifier.weight(1f).clickable { onSelect(t) }.padding(vertical = 1.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
-                        Modifier.clip(RoundedCornerShape(12.dp))
+                        Modifier.clip(RoundedCornerShape(10.dp))
                             .background(if (active) Accent.copy(alpha = 0.16f) else Color.Transparent)
-                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                            .padding(horizontal = 10.dp, vertical = 2.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(t.icon, t.label, tint = if (active) Accent else Muted, modifier = Modifier.size(21.dp))
+                        Icon(t.icon, t.label, tint = if (active) Accent else Muted, modifier = Modifier.size(19.dp))
                     }
-                    Text(t.label, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    Text(t.label, fontSize = 10.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (active) Accent else Muted)
                 }
             }

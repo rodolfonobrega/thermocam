@@ -44,6 +44,7 @@ data class Settings(
     val recordHigh: Boolean = true,
     val recordLow: Boolean = false,
     val recordStep: Float = 1f,
+    val recordInShapes: Boolean = false,
     val alarmDelta: Boolean = false,
     val alarmDeltaC: Float = 10f,
     val alarmAction: AlarmAction = AlarmAction.NOTHING,
@@ -122,7 +123,7 @@ fun Settings.toJson(): JSONObject {
         .put("align", JSONObject().put("quarter", alignment.quarter).put("mirror", alignment.mirror)
             .put("scale", alignment.scale.toDouble()).put("dx", alignment.dx.toDouble()).put("dy", alignment.dy.toDouble()))
         .put("roomTemp", roomTempC?.toDouble() ?: JSONObject.NULL).put("roomHumidity", roomHumidity ?: JSONObject.NULL)
-        .put("volumeShutter", volumeShutter).put("rawFps", rawFps).put("recordHigh", recordHigh).put("recordLow", recordLow).put("recordStep", recordStep.toDouble())
+        .put("volumeShutter", volumeShutter).put("rawFps", rawFps).put("recordHigh", recordHigh).put("recordLow", recordLow).put("recordStep", recordStep.toDouble()).put("recordInShapes", recordInShapes)
         .put("alarmDelta", alarmDelta).put("alarmDeltaC", alarmDeltaC.toDouble()).put("alarmAction", alarmAction.name).put("alarmVideo", alarmVideoSeconds)
         .put("autoCalibration", autoCalibration ?: JSONObject.NULL)
         .put("timelapse", timelapseSeconds).put("gallery", saveToGallery).put("scalePosition", scalePosition.name)
@@ -162,7 +163,7 @@ fun settingsFromJson(o: JSONObject): Settings {
         scalePosition = o.pick("scalePosition", d.scalePosition),
         roomTempC = if (o.isNull("roomTemp")) null else o.optDouble("roomTemp").toFloat(),
         roomHumidity = if (o.isNull("roomHumidity")) null else o.optInt("roomHumidity"),
-        volumeShutter = o.optBoolean("volumeShutter", true), rawFps = o.optInt("rawFps", d.rawFps), recordHigh = o.optBoolean("recordHigh", d.recordHigh), recordLow = o.optBoolean("recordLow"), recordStep = o.f("recordStep", d.recordStep),
+        volumeShutter = o.optBoolean("volumeShutter", true), rawFps = o.optInt("rawFps", d.rawFps), recordHigh = o.optBoolean("recordHigh", d.recordHigh), recordLow = o.optBoolean("recordLow"), recordStep = o.f("recordStep", d.recordStep), recordInShapes = o.optBoolean("recordInShapes"),
         alarmDelta = o.optBoolean("alarmDelta"), alarmDeltaC = o.f("alarmDeltaC", d.alarmDeltaC),
         alarmAction = o.pick("alarmAction", d.alarmAction), alarmVideoSeconds = o.optInt("alarmVideo", d.alarmVideoSeconds),
     )

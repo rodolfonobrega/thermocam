@@ -31,6 +31,9 @@ class Renderer(private val density: Float) {
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; isFakeBoldText = true }
     private val pill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xB8090B10.toInt() }
     private val pillRect = RectF()
+    private val loupeClip = Path()
+    private val loupeMatrix = Matrix()
+    private val loupeBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
     fun matrix(s: Settings, quarter: Int, w: Float, h: Float, view: Viewport): Matrix {
         val turned = quarter % 2 != 0
@@ -49,6 +52,7 @@ class Renderer(private val density: Float) {
     fun draw(
         canvas: Canvas, w: Float, h: Float, scene: Scene, quarter: Int, view: Viewport = Viewport(),
         draft: Shape? = null, unitScale: Float = density, selectedId: Int? = null, erasing: Boolean = false,
+        loupe: Pt? = null,
     ) {
         val s = scene.settings
         val out = scene.out
@@ -156,6 +160,57 @@ class Renderer(private val density: Float) {
         if (s.showCenter) {
             val c = out.values.v[(SENSOR_H / 2) * SENSOR_W + SENSOR_W / 2]
             cross(Reading(SENSOR_W / 2, SENSOR_H / 2, c), Color.WHITE, value(c))
+        }
+
+        if (loupe != null) {
+            val p = map(loupe.x, loupe.y)
+            val radius = 44f * u
+            val cx = p[0].coerceIn(radius + 8f * u, maxOf(radius + 8f * u, w - radius - 8f * u))
+            val cy = if (p[1] - 82f * u - radius >= 6f * u) p[1] - 82f * u else minOf(h - radius - 6f * u, p[1] + 82f * u)
+            val turned = quarter % 2 != 0
+            val iw = (if (turned) SENSOR_H else SENSOR_W).toFloat()
+            val ih = (if (turned) SENSOR_W else SENSOR_H).toFloat()
+            val k = minOf(w / iw, h / ih) * view.zoom * 3.5f
+
+            loupeClip.reset()
+            loupeClip.addCircle(cx, cy, radius, Path.Direction.CW)
+            canvas.save()
+            canvas.clipPath(loupeClip)
+            canvas.drawColor(0xFF090B10.toInt())
+            loupeMatrix.reset()
+            loupeMatrix.postScale(SENSOR_W.toFloat() / scene.bitmap.width, SENSOR_H.toFloat() / scene.bitmap.height)
+            loupeMatrix.postTranslate(-loupe.x, -loupe.y)
+            loupeMatrix.postRotate(90f * quarter)
+            if (s.mirror) loupeMatrix.postScale(-1f, 1f)
+            loupeMatrix.postScale(k, k)
+            loupeMatrix.postTranslate(cx, cy)
+            image.isFilterBitmap = s.smooth
+            canvas.drawBitmap(scene.bitmap, loupeMatrix, image)
+            line.color = Color.WHITE; line.strokeWidth = 1.4f * u
+            val cr = 9f * u
+            canvas.drawLine(cx - cr, cy, cx - 2.5f * u, cy, line)
+            canvas.drawLine(cx + 2.5f * u, cy, cx + cr, cy, line)
+            canvas.drawLine(cx, cy - cr, cx, cy - 2.5f * u, line)
+            canvas.drawLine(cx, cy + 2.5f * u, cx, cy + cr, line)
+            canvas.restore()
+
+            loupeBorder.color = 0xCC090B10.toInt(); loupeBorder.strokeWidth = 3.5f * u
+            canvas.drawCircle(cx, cy, radius, loupeBorder)
+            loupeBorder.color = 0xFFFF8A4C.toInt(); loupeBorder.strokeWidth = 2f * u
+            canvas.drawCircle(cx, cy, radius, loupeBorder)
+
+            val sx = loupe.x.toInt().coerceIn(0, SENSOR_W - 1)
+            val sy = loupe.y.toInt().coerceIn(0, SENSOR_H - 1)
+            val vText = value(out.values.v[sy * SENSOR_W + sx])
+            val tw = text.measureText(vText)
+            val padX = 5f * u
+            val padY = 2.5f * u
+            val ty = (cy + radius + text.textSize + 2f * u).coerceAtMost(h - padY - 2f)
+            val tx = (cx - tw / 2f).coerceIn(padX + 2f, maxOf(padX + 2f, w - tw - padX - 2f))
+            pillRect.set(tx - padX, ty - text.textSize - padY * 0.4f, tx + tw + padX, ty + padY * 1.4f)
+            canvas.drawRoundRect(pillRect, 5f * u, 5f * u, pill)
+            text.color = Color.WHITE
+            canvas.drawText(vText, tx, ty, text)
         }
     }
 

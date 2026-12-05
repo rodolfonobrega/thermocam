@@ -658,6 +658,7 @@ class Engine(private val context: Context) {
     fun toggleRecords() {
         if (records != null) { stopRecords(); return }
         if (!settings.recordHigh && !settings.recordLow) { message = "Escolha máxima, mínima ou as duas."; return }
+        if (settings.recordInShapes && shapes.isEmpty()) { message = "Marque pelo menos um ponto ou área primeiro."; return }
         recordShots = 0
         recordStatus = "esperando a leitura firmar"
         records = RecordHunt(settings.recordHigh, settings.recordLow)
@@ -679,11 +680,17 @@ class Engine(private val context: Context) {
         records?.let { r ->
             // mudar material ou distância muda os números: não é um recorde de verdade
             if (env != recordEnv) { recordEnv = env; r.restart() }
-            val found = r.update(out.frameStats.max.value, out.frameStats.min.value, now, cfg.recordStep) ?: return@let
+            val (hi, lo) = if (cfg.recordInShapes) {
+                if (out.shapes.isEmpty()) return@let
+                out.shapes.maxOf { it.second.max.value } to out.shapes.minOf { it.second.min.value }
+            } else {
+                out.frameStats.max.value to out.frameStats.min.value
+            }
+            val found = r.update(hi, lo, now, cfg.recordStep) ?: return@let
             val title = when (found) {
-                Record.FIRST -> "Início " + show(if (cfg.recordHigh) out.frameStats.max.value else out.frameStats.min.value)
-                Record.HIGH -> "Recorde máx. " + show(out.frameStats.max.value)
-                Record.LOW -> "Recorde mín. " + show(out.frameStats.min.value)
+                Record.FIRST -> "Início " + show(if (cfg.recordHigh) hi else lo)
+                Record.HIGH -> "Recorde máx. " + show(hi)
+                Record.LOW -> "Recorde mín. " + show(lo)
             }
             saveNow(s, true, title)
             recordShots++
