@@ -107,6 +107,15 @@ class Probe(
                 if (sent != 79) throw IOException("gravação incompleta: $sent de 79 bytes")
                 Thread.sleep(200)
             }
+            // Aperto de mão do app antigo, só leitura: logo após plugar, todo GET_LEN responde 512 até
+            // a versão do protocolo (seletor 4) ser lida.
+            val n4 = length(4)
+            if (n4 != 4 && n4 != 512) throw IOException("seletor 4 tem $n4 bytes, esperava 4 ou 512; não enviei nada")
+            val version = ByteArray(n4)
+            val got4 = control(IN, GET_CUR, 4 shl 8, index, version)
+            if (got4 != 4 || String(version, 0, 4, Charsets.US_ASCII) != "2.0\u0000") {
+                throw IOException("versão de protocolo inesperada; não enviei nada")
+            }
             val n5 = length(5)
             if (n5 != 2) throw IOException("seletor 5 tem $n5 bytes, esperava 2; não enviei nada")
             if (control(OUT, SET_CUR, 5 shl 8, index, byteArrayOf(2, 5)) != 2) throw IOException("troca de função incompleta")

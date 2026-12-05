@@ -204,3 +204,31 @@ novo `00 02` em todos os seletores (estado 512). O destravamento continua descon
 - Próximo passo possível: segunda captura cobrindo as duas libusb, com marcador de carga,
   biblioteca chamadora e ganchos em claim/alt setting/configuração/reset/clear_halt/strings/submit.
   Botão 5 antes e depois para amarrar a causa. Depende de novo OK do usuário.
+
+### Segunda captura (2026-12-05): o "destravamento" é a leitura da versão do protocolo
+
+Capturada logo após replug, com o botão 5 confirmando 512 nos seletores 1–8. Registrador nas duas
+libusb (`captura-usb/shim2.c`). `libusb-1.0.so` nunca foi carregada; antes do primeiro controle só
+houve detach + claim da interface 0 (libuvc). Não há reset, alt setting nem interrupt.
+
+| # | pedido | resposta |
+|---|---|---|
+| 0 | GET_LEN sel4 | 512 |
+| 1 | GET_CUR sel4, wLength 512 | 4 bytes "2.0\0" |
+| 2 | GET_LEN sel5 | **2** |
+| 3 | SET_CUR sel5 `01 04` | ok; daí em diante os tamanhos vêm certos |
+
+Correções ao que está acima:
+- Não havia comando escondido. Na primeira captura a câmera já estava fora do estado 512 quando o
+  registro começou (motivo não apurado), e a conclusão "destravou antes do #0" vinha disso.
+- A suspeita da segunda pilha USB está descartada para esta câmera.
+- **O ajuste da calibração NÃO persiste ao replugar:** nesta captura o app antigo leu byte 78 = 02
+  (ligada), sem ter gravado no seletor 2, depois de termos deixado 01. O app terá de reaplicar a cada
+  conexão.
+- Inferência a confirmar no app de teste: o GET_CUR do seletor 4 é o que basta.
+
+### Confirmado no app de teste (2026-12-05)
+
+Após replug (botão 5: 512 nos seletores 1–8), o botão 4 destravou e leu: GET_LEN sel4 = 512,
+GET_CUR sel4 (512) → "2.0\0", GET_LEN sel5 = **2**, troca de função `02 05`, bloco de 79 bytes com
+byte 78 = 02. O botão 6 gravou 01 e a releitura bateu. Sequência completa feita só com nosso código.
