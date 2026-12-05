@@ -3,7 +3,7 @@
 App Android próprio para a câmera térmica USB (UVC, 14260:258), no lugar do THG Start.
 Sem bibliotecas do fabricante, sem permissão de internet, não grava nada na câmera.
 
-- `ThermoCam-0.6.apk` — versão atual (versões e backups anteriores apagados em 2026-12-05, a pedido)
+- `ThermoCam-0.6.apk` — versão atual (versões e backups anteriores apagados em 2026-12-05, a pedido; o histórico do código agora fica no git local, a partir da tag `v0.6`)
 - `app/` — código (Kotlin + Jetpack Compose)
 - `analysis/` — engenharia reversa e validação da temperatura (`temperatura.md`)
 - `app-teste/` — app de diagnóstico do início do projeto; desinstalado do celular (arquivos dele em `analysis/teste-app-dados-final/`)
