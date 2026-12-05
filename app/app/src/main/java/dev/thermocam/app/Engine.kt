@@ -52,6 +52,7 @@ class Engine(private val context: Context) {
 
     var settings by mutableStateOf(store.load()); private set
     var shapes by mutableStateOf(store.loadShapes()); private set
+    var undoShapes by mutableStateOf<List<Shape>?>(null); private set
     var scene by mutableStateOf<Scene?>(null); private set
     var source by mutableStateOf(Source.NONE); private set
     var status by mutableStateOf("Plugue a câmera"); private set
@@ -313,7 +314,21 @@ class Engine(private val context: Context) {
     }
 
     fun changeShapes(list: List<Shape>) { shapes = list; currentShapes = list; main.removeCallbacks(saver); main.postDelayed(saver, 600); poke() }
-    fun addShape(s: Shape) = changeShapes(shapes + s.copy(id = (shapes.maxOfOrNull { it.id } ?: 0) + 1))
+    fun addShape(s: Shape): Int {
+        val id = (shapes.maxOfOrNull { it.id } ?: 0) + 1
+        changeShapes(shapes + s.copy(id = id))
+        return id
+    }
+    fun deleteShapes(next: List<Shape>, label: String) { undoShapes = shapes; changeShapes(next); message = label }
+    fun restoreShapes() { undoShapes?.let { changeShapes(it); undoShapes = null; message = null } }
+    fun clearUndo() { undoShapes = null }
+    fun toggleAreaFocus() = edit {
+        val on = !it.isolateAreas
+        it.copy(
+            isolateAreas = on,
+            scaleMode = if (on) ScaleMode.AREAS else if (it.scaleMode == ScaleMode.AREAS) ScaleMode.AUTO else it.scaleMode,
+        )
+    }
     fun restartHold() { tasks.add { pipeline.restartHold() }; poke() }
     fun persist() = store.save(settings, if (reviewing) store.loadShapes() else shapes)
 

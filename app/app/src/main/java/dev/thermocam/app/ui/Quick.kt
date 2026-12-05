@@ -55,7 +55,7 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                     Modifier.clip(RoundedCornerShape(12.dp)).background(Hot.copy(alpha = 0.18f))
                         .border(1.dp, Hot.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                         .clickable {
-                            engine.changeShapes(emptyList())
+                            engine.deleteShapes(emptyList(), "Marcações apagadas")
                             onSelect(null)
                             onTool(Tool.MOVE)
                         }.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -166,6 +166,16 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
         ) {
             engine.edit { it.copy(scaleMode = if (it.scaleMode == ScaleMode.AUTO) ScaleMode.LOCKED else ScaleMode.AUTO) }
         }
+        if (engine.shapes.any { it.isArea }) {
+            val focused = s.image.isolateAreas
+            iconToggle(
+                Icons.Rounded.CropFree,
+                if (focused) "Voltar à cena inteira" else "Focar só nas áreas",
+                focused,
+            ) {
+                engine.toggleAreaFocus()
+            }
+        }
         if (engine.source == Source.LIVE) {
             val calibration = engine.cameraCalibration ?: s.autoCalibration
             iconToggle(
@@ -215,36 +225,51 @@ fun SelectedShapeBar(engine: Engine, selectedId: Int?, onDismiss: () -> Unit) {
         engine.changeShapes(engine.shapes.map { if (it.id == shape.id) it.copy(above = above, below = below) else it })
     }
 
-    Row(
+    Column(
         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(14.dp)).background(Card)
             .border(1.dp, Accent.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
             .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(shape.title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Accent, maxLines = 1)
-            if (st != null) {
-                val summary = if (shape.kind == ShapeKind.POINT) f(st.max.value)
-                else "máx ${f(st.max.value)} · mín ${f(st.min.value)} · méd ${f(st.average)}"
-                Text(summary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, style = tnumStyle(), maxLines = 1)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(shape.title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Accent, maxLines = 1)
+                if (st != null) {
+                    val summary = if (shape.kind == ShapeKind.POINT) f(st.max.value)
+                    else "máx ${f(st.max.value)} · mín ${f(st.min.value)} · méd ${f(st.average)}"
+                    Text(summary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, style = tnumStyle(), maxLines = 1)
+                }
+            }
+            if (shape.isArea) {
+                val focused = engine.settings.image.isolateAreas
+                IconButton({ engine.toggleAreaFocus() }, Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.CropFree, if (focused) "Voltar à cena inteira" else "Só na área",
+                        tint = if (focused) Accent else Color.White, modifier = Modifier.size(18.dp))
+                }
+            }
+            IconButton({ renaming = true }, Modifier.size(36.dp)) {
+                Icon(Icons.Rounded.Edit, "Renomear", tint = Color.White, modifier = Modifier.size(18.dp))
+            }
+            IconButton({ limiting = true }, Modifier.size(36.dp)) {
+                Icon(Icons.Rounded.NotificationsActive, "Alarme da marcação",
+                    tint = if (shape.above != null || shape.below != null) Accent else Muted, modifier = Modifier.size(18.dp))
+            }
+            IconButton({
+                engine.deleteShapes(engine.shapes.filter { it.id != shape.id }, "Marcação apagada")
+                onDismiss()
+            }, Modifier.size(36.dp)) {
+                Icon(Icons.Rounded.DeleteOutline, "Apagar marcação", tint = Hot, modifier = Modifier.size(18.dp))
+            }
+            IconButton(onDismiss, Modifier.size(36.dp)) {
+                Icon(Icons.Rounded.Close, "Fechar seleção", tint = Muted, modifier = Modifier.size(18.dp))
             }
         }
-        IconButton({ renaming = true }, Modifier.size(36.dp)) {
-            Icon(Icons.Rounded.Edit, "Renomear", tint = Color.White, modifier = Modifier.size(18.dp))
-        }
-        IconButton({ limiting = true }, Modifier.size(36.dp)) {
-            Icon(Icons.Rounded.NotificationsActive, "Alarme da marcação",
-                tint = if (shape.above != null || shape.below != null) Accent else Muted, modifier = Modifier.size(18.dp))
-        }
-        IconButton({
-            engine.changeShapes(engine.shapes.filter { it.id != shape.id })
-            onDismiss()
-        }, Modifier.size(36.dp)) {
-            Icon(Icons.Rounded.DeleteOutline, "Apagar marcação", tint = Hot, modifier = Modifier.size(18.dp))
-        }
-        IconButton(onDismiss, Modifier.size(36.dp)) {
-            Icon(Icons.Rounded.Close, "Fechar seleção", tint = Muted, modifier = Modifier.size(18.dp))
+        if (shape.kind == ShapeKind.LINE && st?.profile != null) {
+            LineChart(
+                listOf(Series(shape.title, Accent, st.profile.toList())),
+                { f(it) },
+                Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 4.dp),
+            )
         }
     }
 }
@@ -332,6 +357,42 @@ fun ScaleEditor(engine: Engine, what: ScaleEdit, close: () -> Unit) {
                         FilterChip(!i.extremesInScale, { engine.edit { it.copy(extremesInScale = false) } }, { Text("Miras na imagem toda") })
                     }
                 }
+            }
+        }
+    }
+}
+
+private val QUICK_MATERIALS = listOf(
+    "Pele" to 0.98,
+    "Fita / Fosco" to 0.95,
+    "Placa / PCB" to 0.91,
+    "Madeira" to 0.90,
+    "Vidro" to 0.92,
+    "Alumínio anod." to 0.77,
+    "Metal oxidado" to 0.70,
+    "Aço inox" to 0.30,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EmissivitySheet(engine: Engine, close: () -> Unit) {
+    val env = engine.activeEnvironment
+    ModalBottomSheet(close, containerColor = Panel, scrimColor = Color(0x44000000)) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Emissividade do material", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                TextButton(close) { Text("Pronto") }
+            }
+            Chips(
+                QUICK_MATERIALS,
+                QUICK_MATERIALS.firstOrNull { abs(it.second - env.emissivity) < 0.005 },
+                { "${it?.first} %.2f".format(it?.second) },
+            ) { m ->
+                m?.let { picked -> engine.env { it.copy(emissivity = picked.second) } }
+            }
+            Knob("Ajuste fino", env.emissivity.toFloat(), 0.05f..1f, "%.2f".format(env.emissivity),
+                "Na dúvida, use 0,95. Metais brilhantes refletem o ambiente; use fita isolante preta (0,95) para medir neles.") { v ->
+                engine.env { it.copy(emissivity = Math.round(v * 100) / 100.0) }
             }
         }
     }

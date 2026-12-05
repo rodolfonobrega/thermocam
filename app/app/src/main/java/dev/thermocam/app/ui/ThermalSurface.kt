@@ -131,7 +131,7 @@ fun ThermalSurface(
                         held = true; loupe = null
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         if (currentSelected == grabbed.id) select(null)
-                        engine.changeShapes(engine.shapes.filter { it.id != grabbed.id })
+                        engine.deleteShapes(engine.shapes.filter { it.id != grabbed.id }, "Marcação apagada")
                     }
                     if (held) continue
                     when (currentTool) {
@@ -169,7 +169,7 @@ fun ThermalSurface(
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             if (currentSelected == doomed.id) select(null)
                             val remaining = engine.shapes.filter { it.id != doomed.id }
-                            engine.changeShapes(remaining)
+                            engine.deleteShapes(remaining, "Marcação apagada")
                             if (remaining.isEmpty()) changeTool(Tool.MOVE)
                         }
                     }
@@ -177,11 +177,17 @@ fun ThermalSurface(
                     currentTool == Tool.POINT -> {
                         val old = if (travelled > 10f * density) null
                             else engine.shapes.lastOrNull { it.kind == ShapeKind.POINT && hit(it, start.x, start.y, reach * 0.75f) }
-                        if (old != null) engine.changeShapes(engine.shapes.filter { it.id != old.id })
+                        if (old != null) engine.deleteShapes(engine.shapes.filter { it.id != old.id }, "Ponto apagado")
                         else engine.addShape(Shape(0, ShapeKind.POINT, listOf(made?.points?.get(0) ?: start)))
                     }
-                    made != null && made.kind == ShapeKind.POLYGON -> if (made.points.size >= 3) engine.addShape(made)
-                    made != null -> if (hypot(made.points[1].x - made.points[0].x, made.points[1].y - made.points[0].y) > 3f) engine.addShape(made)
+                    made != null && made.kind == ShapeKind.POLYGON -> if (made.points.size >= 3) {
+                        select(engine.addShape(made))
+                        changeTool(Tool.MOVE)
+                    }
+                    made != null -> if (hypot(made.points[1].x - made.points[0].x, made.points[1].y - made.points[0].y) > 3f) {
+                        select(engine.addShape(made))
+                        changeTool(Tool.MOVE)
+                    }
                     currentTool == Tool.MOVE && travelled <= 10f * density -> {
                         if (grabbed != null) select(if (currentSelected == grabbed.id) null else grabbed.id)
                         else {

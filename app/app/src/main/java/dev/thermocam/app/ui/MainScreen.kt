@@ -48,6 +48,7 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
     var tab by remember { mutableStateOf<Tab?>(null) }
     var tool by remember { mutableStateOf(Tool.MOVE) }
     var selectedId by remember { mutableStateOf<Int?>(null) }
+    var deltaPairIndex by remember { mutableStateOf(0) }
     var pair by remember { mutableStateOf<Pair<Capture, Capture>?>(null) }
     var wideView by remember { mutableStateOf<Capture?>(null) }
     LaunchedEffect(engine.shapes) {
@@ -130,19 +131,27 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                         val out = engine.scene?.out
                         val results = out?.shapes.orEmpty().filter { (shape, _) -> engine.shapes.any { it.id == shape.id } }
                         if (out != null && results.size >= 2) {
-                            val a = results[0]
-                            val b = results[1]
+                            val selectedEntry = selectedId?.let { id -> results.firstOrNull { it.first.id == id } }
+                            val (a, b) = if (selectedEntry != null) {
+                                val others = results.filter { it.first.id != selectedEntry.first.id }
+                                selectedEntry to others[deltaPairIndex % others.size]
+                            } else {
+                                val i = deltaPairIndex % results.size
+                                results[i] to results[(i + 1) % results.size]
+                            }
                             val diff = representative(a) - representative(b)
                             Row(
                                 Modifier.align(Alignment.BottomStart).padding(8.dp)
                                     .clip(RoundedCornerShape(14.dp)).background(Color(0xC8090B10))
                                     .border(1.dp, Hairline, RoundedCornerShape(14.dp))
+                                    .clickable { deltaPairIndex++ }
                                     .padding(horizontal = 9.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text("Δ ${a.first.title}−${b.first.title}:", fontSize = 11.sp, color = Accent, fontWeight = FontWeight.SemiBold)
                                 Text(formatValue(diff, out.celsius, true, engine.settings.unit), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, style = tnumStyle())
+                                if (results.size > 2) Icon(Icons.Rounded.SwapHoriz, null, tint = Muted, modifier = Modifier.size(12.dp))
                             }
                         }
                     }
@@ -193,6 +202,8 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
 
 @Composable
 private fun Header(engine: Engine, library: () -> Unit, guide: () -> Unit, settings: () -> Unit) {
+    var editingEmissivity by remember { mutableStateOf(false) }
+    if (editingEmissivity) EmissivitySheet(engine) { editingEmissivity = false }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 2.dp, bottom = 0.dp)) {
         val color = when (engine.source) { Source.LIVE -> Good; Source.FROZEN -> Cold; Source.REVIEW -> Accent; else -> Muted }
         Column(Modifier.weight(1f)) {
@@ -211,7 +222,18 @@ private fun Header(engine: Engine, library: () -> Unit, guide: () -> Unit, setti
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.clip(RoundedCornerShape(12.dp)).background(Card)
+                    .border(1.dp, Hairline, RoundedCornerShape(12.dp))
+                    .clickable { editingEmissivity = true }
+                    .padding(horizontal = 7.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text("ε", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Accent)
+                Text("%.2f".format(engine.activeEnvironment.emissivity), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White, style = tnumStyle())
+            }
             @Composable fun navBtn(icon: ImageVector, label: String, onClick: () -> Unit) {
                 Box(
                     Modifier.size(32.dp).clip(CircleShape).background(Panel)
@@ -488,6 +510,53 @@ private fun Banners(engine: Engine, modifier: Modifier) {
         }
         engine.scene?.out?.note?.let { pill(it, Icons.Rounded.Info, Color(0xCC6D4C00)) }
         if (engine.source == Source.REVIEW) pill("Fechar captura", Icons.Rounded.Close, Color(0xE0232B3D)) { engine.closeReview() }
+
+        val s = engine.settings
+        val i = s.image
+        val areaFocus = i.isolateAreas && engine.shapes.any { it.isArea }
+        if (areaFocus || i.isoMode != IsoMode.OFF || i.liveMode != LiveMode.NORMAL || i.hotSpots || s.fusion != Fusion.OFF) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                @Composable fun modePill(text: String, onClose: () -> Unit) {
+                    Row(
+                        Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xD8121620))
+                            .border(1.dp, Accent.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                            .clickable(onClick = onClose).padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(text, fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Medium)
+                        Icon(Icons.Rounded.Close, "Desligar $text", tint = Accent, modifier = Modifier.size(13.dp))
+                    }
+                }
+                if (areaFocus) modePill("Só nas áreas") { engine.toggleAreaFocus() }
+                if (i.isoMode != IsoMode.OFF) modePill("Faixa") { engine.edit { it.copy(isoMode = IsoMode.OFF) } }
+                if (i.liveMode != LiveMode.NORMAL) {
+                    val label = when (i.liveMode) {
+                        LiveMode.HOLD_MAX -> "Reter máx."
+                        LiveMode.HOLD_MIN -> "Reter mín."
+                        LiveMode.DIFFERENCE -> "Diferença"
+                        LiveMode.NORMAL -> ""
+                    }
+                    Row(
+                        Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xD8121620))
+                            .border(1.dp, Accent.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(label, fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Medium)
+                        Icon(Icons.Rounded.Refresh, "Reiniciar", tint = Color.White, modifier = Modifier.size(14.dp).clickable { engine.restartHold() })
+                        Icon(Icons.Rounded.Close, "Sair de $label", tint = Accent, modifier = Modifier.size(13.dp).clickable { engine.edit { it.copy(liveMode = LiveMode.NORMAL) } })
+                    }
+                }
+                if (i.hotSpots) modePill("Pontos quentes") { engine.edit { it.copy(hotSpots = false) } }
+                if (s.fusion != Fusion.OFF) modePill("Fusão") { engine.update(s.copy(fusion = Fusion.OFF)) }
+            }
+        }
     }
 }
 
@@ -535,10 +604,31 @@ private fun Empty(engine: Engine, actions: Actions, modifier: Modifier) {
 @Composable
 private fun Toasts(engine: Engine) {
     val text = engine.message ?: return
-    LaunchedEffect(text) { delay(2500L + text.length * 35L); engine.message = null }
+    val hasUndo = engine.undoShapes != null
+    LaunchedEffect(text) {
+        delay(if (hasUndo) 4500L else 2500L + text.length * 35L)
+        engine.message = null
+        engine.clearUndo()
+    }
     Box(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = 90.dp, start = 24.dp, end = 24.dp), contentAlignment = Alignment.BottomCenter) {
-        Text(text, textAlign = TextAlign.Center, fontSize = 13.sp,
-            modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xF21A202E))
-                .border(1.dp, Hairline, RoundedCornerShape(14.dp)).clickable { engine.message = null }.padding(horizontal = 16.dp, vertical = 12.dp))
+        Row(
+            Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xF21A202E))
+                .border(1.dp, Hairline, RoundedCornerShape(14.dp))
+                .clickable { engine.message = null; engine.clearUndo() }
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(text, textAlign = TextAlign.Center, fontSize = 13.sp, modifier = Modifier.weight(1f, fill = false))
+            if (hasUndo) {
+                Text(
+                    "Desfazer",
+                    fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Accent,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Accent.copy(alpha = 0.16f))
+                        .clickable { engine.restoreShapes() }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+        }
     }
 }

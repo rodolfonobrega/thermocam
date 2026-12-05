@@ -195,9 +195,18 @@ class Pipeline {
             val m = max(abs(lo), abs(hi)); lo = -m; hi = m
         }
         val span = max(hi - lo, unit)
-        val limited = o.extremesInScale && !difference &&
+        val areaFocus = areaMask != null && (o.isolateAreas || o.scaleMode == ScaleMode.AREAS)
+        val limited = !areaFocus && o.extremesInScale && !difference &&
             (o.scaleMode == ScaleMode.LOCKED || o.scaleMode == ScaleMode.MANUAL || o.scaleMode == ScaleMode.AROUND)
-        val within = if (limited) Measure.within(values, lo, lo + span) else stats.max to stats.min
+        val within = when {
+            areaFocus -> {
+                val areas = measured.filter { it.first.isArea }
+                if (areas.isEmpty()) stats.max to stats.min
+                else areas.maxBy { it.second.max.value }.second.max to areas.minBy { it.second.min.value }.second.min
+            }
+            limited -> Measure.within(values, lo, lo + span)
+            else -> stats.max to stats.min
+        }
 
         // ---- curva de contraste (valor -> 0..1) ----
         val histogram = IntArray(64)
