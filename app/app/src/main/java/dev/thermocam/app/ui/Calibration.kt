@@ -36,7 +36,7 @@ fun CalibrationPage(engine: Engine, onBack: () -> Unit) = Page("Calibrar com ter
                 else "Ponto 2 (opcional): agora algo pelo menos 10 °C diferente, como água a uns 50 °C. Mexa, meça logo e deixe o termômetro logo abaixo da superfície, que esfria por evaporação.")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(reading?.let { formatValue(it.first, true, false, unit) } ?: "—", fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Text(reading?.let { formatValue(it.first, true, false, unit) } ?: "—", fontSize = 30.sp, fontWeight = FontWeight.Bold, style = tnumStyle())
                     Text(when { !live -> "Precisa da câmera ao vivo."; reading == null -> "Precisa da imagem em °C, no modo Normal."
                         reading.second -> "Estável ✓"; else -> "Aguarde estabilizar…" }, fontSize = 12.sp, color = if (reading?.second == true) Good else Muted)
                 }
@@ -53,7 +53,7 @@ fun CalibrationPage(engine: Engine, onBack: () -> Unit) = Page("Calibrar com ter
                     }
                 }
             }
-            Text("Correção atual: × %.4f  %+.2f °C".format(env.gain, env.offsetC), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Correção atual: × %.4f  %+.2f °C".format(env.gain, env.offsetC), fontSize = 13.sp, style = tnumStyle(), modifier = Modifier.padding(top = 8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton({ engine.clearReference(); captured = null }) { Text("Zerar correção") }
                 OutlinedButton(onBack) { Text("Concluir") }

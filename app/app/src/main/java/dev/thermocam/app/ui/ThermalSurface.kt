@@ -6,12 +6,15 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -21,7 +24,15 @@ import dev.thermocam.app.core.*
 import kotlin.math.abs
 import kotlin.math.hypot
 
-enum class Tool(val label: String) { MOVE("Mover"), POINT("Ponto"), RECT("Retângulo"), ELLIPSE("Elipse"), POLYGON("Livre"), LINE("Linha") }
+enum class Tool(val label: String, val icon: ImageVector) {
+    MOVE("Mover", Icons.Rounded.OpenWith),
+    POINT("Ponto", Icons.Rounded.MyLocation),
+    RECT("Área", Icons.Rounded.CropSquare),
+    ELLIPSE("Elipse", Icons.Rounded.RadioButtonUnchecked),
+    POLYGON("Livre", Icons.Rounded.Gesture),
+    LINE("Linha", Icons.Rounded.Timeline),
+    ERASE("Apagar", Icons.Rounded.DeleteOutline),
+}
 
 private fun distanceToSegment(p: Offset, a: Offset, b: Offset): Float {
     val d = b - a
@@ -37,13 +48,25 @@ private fun hit(shape: Shape, x: Float, y: Float, reach: Float): Boolean = when 
 }
 
 @Composable
-fun ThermalSurface(engine: Engine, tool: Tool, modifier: Modifier, target: Boolean = false, onIdleTap: () -> Unit) {
+fun ThermalSurface(
+    engine: Engine,
+    tool: Tool,
+    modifier: Modifier,
+    target: Boolean = false,
+    selectedId: Int? = null,
+    onSelect: (Int?) -> Unit = {},
+    onToolChange: (Tool) -> Unit = {},
+    onIdleTap: () -> Unit,
+) {
     val density = LocalDensity.current.density
     val haptics = LocalHapticFeedback.current
     val renderer = remember { Renderer(density) }
     var view by remember { mutableStateOf(Viewport()) }
     var draft by remember { mutableStateOf<Shape?>(null) }
     val currentTool by rememberUpdatedState(tool)
+    val currentSelected by rememberUpdatedState(selectedId)
+    val select by rememberUpdatedState(onSelect)
+    val changeTool by rememberUpdatedState(onToolChange)
     val idle by rememberUpdatedState(onIdleTap)
 
     Canvas(modifier.clipToBounds().pointerInput(Unit) {
@@ -91,6 +114,7 @@ fun ThermalSurface(engine: Engine, tool: Tool, modifier: Modifier, target: Boole
                 if (!moved && !held && grabbed != null && c.uptimeMillis - down.uptimeMillis > 600) {
                     held = true
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (currentSelected == grabbed.id) select(null)
                     engine.changeShapes(engine.shapes.filter { it.id != grabbed.id })
                 }
                 if (held) continue
@@ -113,6 +137,7 @@ fun ThermalSurface(engine: Engine, tool: Tool, modifier: Modifier, target: Boole
                         if (hypot(here.x - path.last().x, here.y - path.last().y) > 2.5f && path.size < 120) path += here
                         draft = Shape(0, ShapeKind.POLYGON, path.toList())
                     }
+                    Tool.ERASE -> {}
                 }
                 c.consume()
             }
@@ -120,6 +145,16 @@ fun ThermalSurface(engine: Engine, tool: Tool, modifier: Modifier, target: Boole
             draft = null
             if (pinching || held) return@awaitEachGesture
             when {
+                currentTool == Tool.ERASE && travelled <= 10f * density -> {
+                    val doomed = engine.shapes.lastOrNull { hit(it, start.x, start.y, reach) }
+                    if (doomed != null) {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (currentSelected == doomed.id) select(null)
+                        val remaining = engine.shapes.filter { it.id != doomed.id }
+                        engine.changeShapes(remaining)
+                        if (remaining.isEmpty()) changeTool(Tool.MOVE)
+                    }
+                }
                 // um toque em cima de um ponto existente o remove
                 currentTool == Tool.POINT -> {
                     val old = if (travelled > 10f * density) null
@@ -130,8 +165,13 @@ fun ThermalSurface(engine: Engine, tool: Tool, modifier: Modifier, target: Boole
                 made != null && made.kind == ShapeKind.POLYGON -> if (made.points.size >= 3) engine.addShape(made)
                 made != null -> if (hypot(made.points[1].x - made.points[0].x, made.points[1].y - made.points[0].y) > 3f) engine.addShape(made)
                 currentTool == Tool.MOVE && travelled <= 10f * density -> {
-                    if (upTime - lastTap < 350) view = Viewport() else if (grabbed == null) idle()
-                    lastTap = upTime
+                    if (grabbed != null) select(if (currentSelected == grabbed.id) null else grabbed.id)
+                    else {
+                        if (upTime - lastTap < 350) view = Viewport()
+                        else if (currentSelected != null) select(null)
+                        else idle()
+                        lastTap = upTime
+                    }
                 }
             }
         }
@@ -140,7 +180,10 @@ fun ThermalSurface(engine: Engine, tool: Tool, modifier: Modifier, target: Boole
         val quarter = engine.quarter
         val shown = Scene(scene.out, scene.bitmap, engine.settings, engine.shapes, scene.visible, scene.frame)
         drawIntoCanvas {
-            renderer.draw(it.nativeCanvas, size.width, size.height, shown, quarter, view, draft)
+            renderer.draw(
+                it.nativeCanvas, size.width, size.height, shown, quarter, view, draft,
+                selectedId = selectedId, erasing = tool == Tool.ERASE,
+            )
             // área de medição da calibração, um pouco maior que os 5x5 pixels usados
             if (target) {
                 val box = android.graphics.RectF(SENSOR_W / 2 - 4f, SENSOR_H / 2 - 4f, SENSOR_W / 2 + 5f, SENSOR_H / 2 + 5f)

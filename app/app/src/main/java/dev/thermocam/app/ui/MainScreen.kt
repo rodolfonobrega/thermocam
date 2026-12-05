@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -46,8 +47,12 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
     var topic by remember { mutableStateOf<String?>(null) }
     var tab by remember { mutableStateOf<Tab?>(null) }
     var tool by remember { mutableStateOf(Tool.MOVE) }
+    var selectedId by remember { mutableStateOf<Int?>(null) }
     var pair by remember { mutableStateOf<Pair<Capture, Capture>?>(null) }
     var wideView by remember { mutableStateOf<Capture?>(null) }
+    LaunchedEffect(engine.shapes) {
+        if (selectedId != null && engine.shapes.none { it.id == selectedId }) selectedId = null
+    }
     val back = { screen = Screen.MAIN; engine.persist() }
     SideEffect { engine.onMainScreen = screen == Screen.MAIN }
     Surface(Modifier.fillMaxSize(), color = Ink) {
@@ -61,20 +66,42 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
             Screen.MAIN -> BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                 val wide = maxWidth > maxHeight
                 val panelHeight = maxHeight * 0.38f
-                BackHandler(enabled = tab != null || tool != Tool.MOVE || engine.source == Source.REVIEW) {
-                    if (tab != null || tool != Tool.MOVE) { tab = null; tool = Tool.MOVE } else engine.closeReview()
+                BackHandler(enabled = selectedId != null || tab != null || tool != Tool.MOVE || engine.source == Source.REVIEW) {
+                    if (selectedId != null) selectedId = null
+                    else if (tab != null || tool != Tool.MOVE) { tab = null; tool = Tool.MOVE }
+                    else engine.closeReview()
                 }
-                val selectTab: (Tab) -> Unit = { t -> tab = if (tab == t) null else t; if (tab != Tab.MEASURE) tool = Tool.MOVE }
+                val selectTab: (Tab) -> Unit = { t ->
+                    tab = if (tab == t) null else t
+                    selectedId = null
+                    if (tab != Tab.MEASURE) tool = Tool.MOVE
+                }
 
                 @Composable fun panel(modifier: Modifier) {
                     val open = tab ?: return
-                    Column(modifier.clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(Panel)) {
+                    Column(
+                        modifier.clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(Panel)
+                            .border(1.dp, Hairline, RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                    ) {
+                        Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(36.dp, 4.dp).clip(CircleShape).background(Hairline))
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(open.icon, null, tint = Accent, modifier = Modifier.size(18.dp))
+                            Text(open.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp).weight(1f))
+                            IconButton({ topic = "Aba ${open.label}"; screen = Screen.GUIDE }, Modifier.size(36.dp)) {
+                                Icon(Icons.Rounded.HelpOutline, "Ajuda da aba", tint = Muted, modifier = Modifier.size(19.dp))
+                            }
+                            IconButton({ tab = null; if (open != Tab.MEASURE) tool = Tool.MOVE }, Modifier.size(36.dp)) {
+                                Icon(Icons.Rounded.KeyboardArrowDown, "Fechar aba", tint = Muted, modifier = Modifier.size(22.dp))
+                            }
+                        }
+                        HorizontalDivider(color = Hairline)
                         key(open) {
-                            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp)) {
-                                TextButton({ topic = "Aba ${open.label}"; screen = Screen.GUIDE }, Modifier.align(Alignment.End)) {
-                                    Icon(Icons.Rounded.HelpOutline, null, Modifier.size(16.dp))
-                                    Text("  Como usar esta aba", fontSize = 12.sp)
-                                }
+                            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 6.dp)) {
                                 when (open) {
                                     Tab.IMAGE -> ImagePanel(engine)
                                     Tab.SCALE -> ScalePanel(engine)
@@ -83,7 +110,7 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                                     Tab.FUSION -> FusionPanel(engine, actions.requestCamera)
                                     Tab.MORE -> MorePanel(engine, actions.requestCamera) { screen = Screen.CALIBRATE }
                                 }
-                                Spacer(Modifier.height(12.dp))
+                                Spacer(Modifier.height(14.dp))
                             }
                         }
                     }
@@ -91,7 +118,13 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
 
                 @Composable fun picture(modifier: Modifier) {
                     Box(modifier) {
-                        ThermalSurface(engine, tool, Modifier.fillMaxSize(), onIdleTap = actions.connect)
+                        ThermalSurface(
+                            engine, tool, Modifier.fillMaxSize(),
+                            selectedId = selectedId,
+                            onSelect = { selectedId = it },
+                            onToolChange = { tool = it },
+                            onIdleTap = actions.connect,
+                        )
                         if (engine.scene == null) Empty(engine, actions, Modifier.align(Alignment.Center))
                         Banners(engine, Modifier.align(Alignment.TopCenter))
                     }
@@ -115,7 +148,10 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                         header()
                         if (tab == null) { Readouts(engine); Spacer(Modifier.weight(1f)) } else panel(Modifier.weight(1f).fillMaxWidth())
                         PlaybackBar(engine)
-                        if (tab == null) QuickBar(engine, tool) { tool = it }
+                        if (tab == null) {
+                            SelectedShapeBar(engine, selectedId) { selectedId = null }
+                            QuickBar(engine, tool, selectedId, { tool = it }, { selectedId = it })
+                        }
                         Shutter(engine)
                         TabBar(tab, selectTab)
                     }
@@ -124,7 +160,11 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                     Readouts(engine)
                     stage(Modifier.weight(1f).fillMaxWidth())
                     PlaybackBar(engine)
-                    if (tab == null) { QuickBar(engine, tool) { tool = it }; Shutter(engine) } else panel(Modifier.height(panelHeight).fillMaxWidth())
+                    if (tab == null) {
+                        SelectedShapeBar(engine, selectedId) { selectedId = null }
+                        QuickBar(engine, tool, selectedId, { tool = it }, { selectedId = it })
+                        Shutter(engine)
+                    } else panel(Modifier.height(panelHeight).fillMaxWidth())
                     TabBar(tab, selectTab)
                 }
             }
@@ -135,17 +175,38 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
 
 @Composable
 private fun Header(engine: Engine, library: () -> Unit, guide: () -> Unit, settings: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp, end = 4.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 2.dp)) {
         val color = when (engine.source) { Source.LIVE -> Good; Source.FROZEN -> Cold; Source.REVIEW -> Accent; else -> Muted }
-        Box(Modifier.size(9.dp).clip(CircleShape).background(color))
-        Column(Modifier.weight(1f).padding(start = 9.dp)) {
-            Text("ThermoCam", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            val extra = if (engine.source == Source.LIVE && engine.fps > 0) " · %.0f qps".format(engine.fps) else ""
-            Text(engine.status + extra, color = Muted, fontSize = 11.sp, maxLines = 1)
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("ThermoCam", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Row(
+                    Modifier.clip(RoundedCornerShape(20.dp)).background(Panel)
+                        .border(1.dp, Hairline, RoundedCornerShape(20.dp))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(color))
+                    val extra = if (engine.source == Source.LIVE && engine.fps > 0) " · %.0f qps".format(engine.fps) else ""
+                    Text(engine.status + extra, color = Muted, fontSize = 10.sp, style = tnumStyle(), maxLines = 1)
+                }
+            }
         }
-        IconButton(library) { Icon(Icons.Rounded.PhotoLibrary, "Biblioteca") }
-        IconButton(guide) { Icon(Icons.Rounded.HelpOutline, "Ajuda") }
-        IconButton(settings) { Icon(Icons.Rounded.Settings, "Ajustes") }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            @Composable fun navBtn(icon: ImageVector, label: String, onClick: () -> Unit) {
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape).background(Panel)
+                        .border(1.dp, Hairline, CircleShape).clickable(onClick = onClick),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, label, tint = Color.White, modifier = Modifier.size(19.dp))
+                }
+            }
+            navBtn(Icons.Rounded.PhotoLibrary, "Biblioteca", library)
+            navBtn(Icons.Rounded.HelpOutline, "Ajuda", guide)
+            navBtn(Icons.Rounded.Settings, "Ajustes", settings)
+        }
     }
 }
 
@@ -153,26 +214,50 @@ private fun Header(engine: Engine, library: () -> Unit, guide: () -> Unit, setti
 private fun Readouts(engine: Engine) {
     val scene = engine.scene ?: return
     val out = scene.out
-    val unit = engine.settings.unit
+    val s = engine.settings
+    val unit = s.unit
     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        @Composable fun card(name: String, v: Float?, color: Color) {
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Panel).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(name, color = color, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text(v?.let { formatValue(it, out.celsius, out.difference, unit) } ?: "—", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        @Composable fun card(name: String, icon: ImageVector, v: Float?, color: Color, active: Boolean, onToggle: () -> Unit) {
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Panel)
+                    .border(1.dp, if (active) color.copy(alpha = 0.45f) else Hairline, RoundedCornerShape(14.dp))
+                    .clickable(onClick = onToggle).padding(vertical = 6.dp, horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Icon(icon, null, tint = if (active) color else Muted, modifier = Modifier.size(11.dp))
+                    Text(name, color = if (active) color else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                Text(v?.let { formatValue(it, out.celsius, out.difference, unit) } ?: "—",
+                    fontSize = 18.sp, fontWeight = FontWeight.SemiBold, style = tnumStyle(), maxLines = 1)
             }
         }
-        card(if (out.limited) "MÁX. NA ESCALA" else "MÁXIMA", out.shownMax?.value, Hot)
-        card("CENTRO", out.values.v[96 * 256 + 128], Color.White)
-        card(if (out.limited) "MÍN. NA ESCALA" else "MÍNIMA", out.shownMin?.value, Cold)
+        card(if (out.limited) "MÁX. ESCALA" else "MÁXIMA", Icons.Rounded.ArrowUpward, out.shownMax?.value, Hot, s.showHot) {
+            engine.update(s.copy(showHot = !s.showHot))
+        }
+        card("CENTRO", Icons.Rounded.MyLocation, out.values.v[96 * 256 + 128], Color.White, s.showCenter) {
+            engine.update(s.copy(showCenter = !s.showCenter))
+        }
+        card(if (out.limited) "MÍN. ESCALA" else "MÍNIMA", Icons.Rounded.ArrowDownward, out.shownMin?.value, Cold, s.showCold) {
+            engine.update(s.copy(showCold = !s.showCold))
+        }
     }
 }
 
 private fun scaleName(mode: ScaleMode, short: Boolean) = when (mode) {
-    ScaleMode.AUTO -> if (short) "auto" else "escala automática"
-    ScaleMode.LOCKED -> if (short) "travada 🔒" else "escala travada 🔒"
-    ScaleMode.MANUAL -> if (short) "manual ✕" else "escala manual ✕"
-    ScaleMode.AREAS -> if (short) "áreas" else "escala pelas áreas"
-    ScaleMode.AROUND -> if (short) "centro" else "escala em volta do centro"
+    ScaleMode.AUTO -> if (short) "auto" else "automática"
+    ScaleMode.LOCKED -> if (short) "travada" else "travada"
+    ScaleMode.MANUAL -> if (short) "manual" else "manual"
+    ScaleMode.AREAS -> if (short) "áreas" else "pelas áreas"
+    ScaleMode.AROUND -> if (short) "centro" else "em volta do centro"
+}
+
+private fun scaleIcon(mode: ScaleMode) = when (mode) {
+    ScaleMode.AUTO -> Icons.Rounded.AutoAwesome
+    ScaleMode.LOCKED -> Icons.Rounded.Lock
+    ScaleMode.MANUAL -> Icons.Rounded.Tune
+    ScaleMode.AREAS -> Icons.Rounded.CropFree
+    ScaleMode.AROUND -> Icons.Rounded.CenterFocusWeak
 }
 
 /** Da automática, trava; de qualquer outra, volta para a automática. */
@@ -193,15 +278,16 @@ private fun SideLegend(engine: Engine) {
     var dragging by remember { mutableStateOf<ScaleDragging?>(null) }
     var editing by remember { mutableStateOf<ScaleEdit?>(null) }
     editing?.let { ScaleEditor(engine, it) { editing = null } }
-    Column(Modifier.width(64.dp).fillMaxHeight().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(formatValue(out.scaleHi, out.celsius, out.difference, unit), fontSize = 11.sp, maxLines = 1,
-            modifier = Modifier.clickable { editing = ScaleEdit.HIGH }.padding(vertical = 4.dp))
+    Column(Modifier.width(66.dp).fillMaxHeight().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(formatValue(out.scaleHi, out.celsius, out.difference, unit), fontSize = 11.sp, style = tnumStyle(), maxLines = 1,
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.HIGH }.padding(horizontal = 4.dp, vertical = 3.dp))
         Canvas(Modifier.weight(1f).width(52.dp).padding(horizontal = 6.dp, vertical = 4.dp)
             .scaleGestures(engine, true, { dragging = it }) { editing = ScaleEdit.BOTH }) {
             val barWidth = size.width * 0.45f
             val barLeft = if (right) 0f else size.width - barWidth
             val step = size.height / out.legend.size
             out.legend.forEachIndexed { i, c -> drawRect(Color(c), Offset(barLeft, size.height - step * (i + 1)), Size(barWidth, step + 1f)) }
+            drawRoundRect(Hairline, Offset(barLeft, 0f), Size(barWidth, size.height), CornerRadius(3.dp.toPx()), style = Stroke(1.dp.toPx()))
             val peak = maxOf(1, out.histogram.max())
             val row = size.height / out.histogram.size
             val room = size.width - barWidth - 2f
@@ -216,11 +302,21 @@ private fun SideLegend(engine: Engine) {
                 drawRect(Color.White, Offset(0f, a), Size(size.width, b - a), style = Stroke(2.dp.toPx()))
             }
         }
-        Text(formatValue(out.scaleLo, out.celsius, out.difference, unit), fontSize = 11.sp, maxLines = 1,
-            modifier = Modifier.clickable { editing = ScaleEdit.LOW }.padding(vertical = 4.dp))
-        Text(dragging?.let { draggedText(engine, it) } ?: scaleName(engine.settings.image.scaleMode, true), fontSize = 10.sp,
-            color = if (dragging != null) Color.White else Muted, maxLines = 3, textAlign = TextAlign.Center,
-            modifier = Modifier.clickable { toggleLock(engine) }.padding(vertical = 4.dp))
+        Text(formatValue(out.scaleLo, out.celsius, out.difference, unit), fontSize = 11.sp, style = tnumStyle(), maxLines = 1,
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.LOW }.padding(horizontal = 4.dp, vertical = 3.dp))
+        val mode = engine.settings.image.scaleMode
+        val locked = mode != ScaleMode.AUTO
+        Row(
+            Modifier.clip(RoundedCornerShape(8.dp)).background(if (locked) Accent.copy(alpha = 0.14f) else Panel)
+                .border(1.dp, if (locked) Accent.copy(alpha = 0.45f) else Hairline, RoundedCornerShape(8.dp))
+                .clickable { toggleLock(engine) }.padding(horizontal = 5.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            if (dragging == null) Icon(scaleIcon(mode), null, tint = if (locked) Accent else Muted, modifier = Modifier.size(11.dp))
+            Text(dragging?.let { draggedText(engine, it) } ?: scaleName(mode, true), fontSize = 10.sp,
+                color = if (dragging != null) Color.White else if (locked) Accent else Muted, maxLines = 2, textAlign = TextAlign.Center)
+        }
     }
 }
 
@@ -242,22 +338,33 @@ private fun Legend(engine: Engine) {
             }
             val step = size.width / out.legend.size
             out.legend.forEachIndexed { i, c -> drawRect(Color(c), Offset(i * step, top + 1f), Size(step + 1f, size.height - top - 1f)) }
+            drawRoundRect(Hairline, Offset(0f, top + 1f), Size(size.width, size.height - top - 1f), CornerRadius(3.dp.toPx()), style = Stroke(1.dp.toPx()))
             dragging?.let { d ->
                 val a = size.width * minOf(d.a, d.b).coerceIn(0f, 1f)
                 val b = size.width * maxOf(d.a, d.b).coerceIn(0f, 1f)
                 drawRect(Color.White, Offset(a, 0f), Size(b - a, size.height), style = Stroke(2.dp.toPx()))
             }
         }
-        Row {
-            Text(formatValue(out.scaleLo, out.celsius, out.difference, unit), fontSize = 12.sp,
-                modifier = Modifier.weight(1f).clickable { editing = ScaleEdit.LOW }.padding(vertical = 3.dp))
-            Text(
-                dragging?.let { draggedText(engine, it) } ?: scaleName(engine.settings.image.scaleMode, false),
-                fontSize = 11.sp, color = if (dragging != null) Color.White else Muted,
-                modifier = Modifier.clickable { toggleLock(engine) }.padding(horizontal = 8.dp, vertical = 3.dp),
-            )
-            Text(formatValue(out.scaleHi, out.celsius, out.difference, unit), fontSize = 12.sp, textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f).clickable { editing = ScaleEdit.HIGH }.padding(vertical = 3.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(formatValue(out.scaleLo, out.celsius, out.difference, unit), fontSize = 12.sp, style = tnumStyle(),
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.LOW }.padding(vertical = 3.dp))
+            val mode = engine.settings.image.scaleMode
+            val locked = mode != ScaleMode.AUTO
+            Row(
+                Modifier.clip(RoundedCornerShape(10.dp)).background(if (locked) Accent.copy(alpha = 0.14f) else Panel)
+                    .border(1.dp, if (locked) Accent.copy(alpha = 0.45f) else Hairline, RoundedCornerShape(10.dp))
+                    .clickable { toggleLock(engine) }.padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (dragging == null) Icon(scaleIcon(mode), null, tint = if (locked) Accent else Muted, modifier = Modifier.size(12.dp))
+                Text(
+                    dragging?.let { draggedText(engine, it) } ?: scaleName(mode, false),
+                    fontSize = 11.sp, color = if (dragging != null) Color.White else if (locked) Accent else Muted,
+                )
+            }
+            Text(formatValue(out.scaleHi, out.celsius, out.difference, unit), fontSize = 12.sp, style = tnumStyle(), textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.HIGH }.padding(vertical = 3.dp))
         }
     }
 }
@@ -267,25 +374,66 @@ private fun Shutter(engine: Engine) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
         val stopped = engine.source == Source.FROZEN
         val review = engine.source == Source.REVIEW
-        FilledTonalIconButton({ engine.toggleFreeze() }, Modifier.size(52.dp), enabled = engine.source != Source.DEMO && engine.source != Source.NONE) {
-            Icon(if (review) Icons.Rounded.Close else if (stopped) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                if (review) "Fechar captura" else if (stopped) "Voltar ao vivo" else "Congelar")
+        val freezeEnabled = engine.source != Source.DEMO && engine.source != Source.NONE
+        Box(
+            Modifier.size(50.dp).clip(CircleShape).background(if (stopped) Cold.copy(alpha = 0.18f) else Panel)
+                .border(1.dp, if (stopped) Cold.copy(alpha = 0.6f) else Hairline, CircleShape)
+                .clickable(enabled = freezeEnabled) { engine.toggleFreeze() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                if (review) Icons.Rounded.Close else if (stopped) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                if (review) "Fechar captura" else if (stopped) "Voltar ao vivo" else "Congelar",
+                tint = if (!freezeEnabled) Muted.copy(alpha = 0.4f) else if (stopped) Cold else Color.White,
+            )
         }
-        Box(Modifier.size(68.dp).clip(CircleShape).border(3.dp, Color.White, CircleShape).padding(7.dp).clip(CircleShape)
-            .background(if (engine.scene == null) Muted else Color.White).clickable(enabled = engine.scene != null) { engine.capture() })
+        Box(
+            Modifier.size(68.dp).clip(CircleShape)
+                .border(3.dp, if (engine.scene == null) Hairline else Color.White, CircleShape)
+                .padding(6.dp).clip(CircleShape)
+                .background(if (engine.scene == null) Muted.copy(alpha = 0.35f) else Color.White)
+                .clickable(enabled = engine.scene != null) { engine.capture() },
+        )
         val recording = engine.recordingSeconds >= 0
-        FilledTonalIconButton({ engine.toggleRecording() }, Modifier.size(52.dp), enabled = recording || engine.source == Source.LIVE) {
-            Icon(if (recording) Icons.Rounded.Stop else Icons.Rounded.Videocam, if (recording) "Parar vídeo" else "Gravar vídeo", tint = if (recording) Hot else Color.White)
+        val recordEnabled = recording || engine.source == Source.LIVE
+        Box(
+            Modifier.size(50.dp).clip(CircleShape).background(if (recording) DangerSurface else Panel)
+                .border(1.dp, if (recording) Hot else Hairline, CircleShape)
+                .clickable(enabled = recordEnabled) { engine.toggleRecording() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                if (recording) Icons.Rounded.Stop else Icons.Rounded.Videocam,
+                if (recording) "Parar vídeo" else "Gravar vídeo",
+                tint = if (!recordEnabled) Muted.copy(alpha = 0.4f) else if (recording) Hot else Color.White,
+            )
         }
     }
 }
 
 @Composable
 private fun TabBar(selected: Tab?, onSelect: (Tab) -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Panel).padding(vertical = 6.dp)) {
-        for (t in Tab.entries) Column(Modifier.weight(1f).clickable { onSelect(t) }.padding(vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(t.icon, t.label, tint = if (selected == t) Accent else Muted)
-            Text(t.label, fontSize = 11.sp, color = if (selected == t) Accent else Muted)
+    Column(Modifier.fillMaxWidth().background(Panel)) {
+        HorizontalDivider(color = Hairline)
+        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+            for (t in Tab.entries) {
+                val active = selected == t
+                Column(
+                    Modifier.weight(1f).clickable { onSelect(t) }.padding(vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(12.dp))
+                            .background(if (active) Accent.copy(alpha = 0.16f) else Color.Transparent)
+                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(t.icon, t.label, tint = if (active) Accent else Muted, modifier = Modifier.size(21.dp))
+                    }
+                    Text(t.label, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (active) Accent else Muted)
+                }
+            }
         }
     }
 }
@@ -293,26 +441,34 @@ private fun TabBar(selected: Tab?, onSelect: (Tab) -> Unit) {
 @Composable
 private fun Banners(engine: Engine, modifier: Modifier) {
     Column(modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        @Composable fun pill(text: String, color: Color) = Text(text, fontSize = 12.sp, color = Color.White, textAlign = TextAlign.Center,
-            modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(color).padding(horizontal = 12.dp, vertical = 5.dp))
-        engine.alarm?.takeIf { engine.source == Source.LIVE }?.let { pill("⚠ $it", Color(0xDDC62828)) }
-        if (engine.recordingSeconds >= 0) pill("● GRAVANDO %d:%02d".format(engine.recordingSeconds / 60, engine.recordingSeconds % 60), Color(0xBBC62828))
-        engine.rawStatus?.let { Text("● RADIOMÉTRICO $it  ·  toque para parar", fontSize = 12.sp, color = Color.White,
-            modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xBBC62828)).clickable { engine.stopRawVideo() }.padding(horizontal = 12.dp, vertical = 5.dp)) }
-        engine.recordStatus?.let { Text("◎ Recordes: $it  ·  toque para parar", fontSize = 12.sp, color = Color.White, textAlign = TextAlign.Center,
-            modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xDD2A3246)).clickable { engine.stopRecords() }.padding(horizontal = 12.dp, vertical = 5.dp)) }
-        if (engine.rangeShot) Text("◎ Esperando a faixa  ·  toque para cancelar", fontSize = 12.sp, color = Color.White,
-            modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xDD2A3246)).clickable { engine.armRange(false) }.padding(horizontal = 12.dp, vertical = 5.dp))
+        @Composable fun pill(text: String, icon: ImageVector?, color: Color, onClick: (() -> Unit)? = null) {
+            Row(
+                Modifier.clip(RoundedCornerShape(20.dp)).background(color)
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
+                    .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (icon != null) Icon(icon, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                Text(text, fontSize = 12.sp, color = Color.White, textAlign = TextAlign.Center, style = tnumStyle())
+            }
+        }
+        engine.alarm?.takeIf { engine.source == Source.LIVE }?.let { pill(it, Icons.Rounded.Warning, Color(0xDDC62828)) }
+        if (engine.recordingSeconds >= 0) pill("GRAVANDO %d:%02d".format(engine.recordingSeconds / 60, engine.recordingSeconds % 60),
+            Icons.Rounded.FiberManualRecord, Color(0xCCC62828))
+        engine.rawStatus?.let { pill("RADIOMÉTRICO $it · toque para parar", Icons.Rounded.FiberManualRecord, Color(0xCCC62828)) { engine.stopRawVideo() } }
+        engine.recordStatus?.let { pill("Recordes: $it · toque para parar", Icons.Rounded.TrackChanges, Color(0xE01A202E)) { engine.stopRecords() } }
+        if (engine.rangeShot) pill("Esperando a faixa · toque para cancelar", Icons.Rounded.TrackChanges, Color(0xE01A202E)) { engine.armRange(false) }
         engine.panoramaStatus?.let { status ->
-            pill(status, Color(0xDD2A3246))
+            pill(status, Icons.Rounded.Panorama, Color(0xE01A202E))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button({ engine.finishPanorama() }) { Text("Concluir") }
                 FilledTonalButton({ engine.cancelPanorama() }) { Text("Cancelar") }
             }
         }
-        engine.scene?.out?.note?.let { pill(it, Color(0xBB6D4C00)) }
-        if (engine.source == Source.REVIEW) Text("✕ fechar captura", fontSize = 12.sp, color = Color.White,
-            modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xCC333B4D)).clickable { engine.closeReview() }.padding(horizontal = 12.dp, vertical = 5.dp))
+        engine.scene?.out?.note?.let { pill(it, Icons.Rounded.Info, Color(0xCC6D4C00)) }
+        if (engine.source == Source.REVIEW) pill("Fechar captura", Icons.Rounded.Close, Color(0xE0232B3D)) { engine.closeReview() }
     }
 }
 
@@ -324,13 +480,13 @@ private fun PlaybackBar(engine: Engine) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton({ engine.togglePlayback() }) { Icon(if (engine.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (engine.playing) "Pausar vídeo" else "Tocar vídeo") }
             Slider(engine.videoAt.toFloat(), { engine.seek(it.toInt()) }, Modifier.weight(1f), valueRange = 0f..maxOf(1, engine.videoFrames - 1).toFloat())
-            Text("  " + time(engine.videoTime(engine.videoAt)) + " / " + time(engine.videoTime(engine.videoFrames - 1)), fontSize = 12.sp)
+            Text("  " + time(engine.videoTime(engine.videoAt)) + " / " + time(engine.videoTime(engine.videoFrames - 1)), fontSize = 12.sp, style = tnumStyle())
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val peaks = engine.videoPeaks
             if (peaks == null) Text("Procurando máxima e mínima…", fontSize = 12.sp, color = Muted)
             else for ((name, peak) in listOf("Máx" to peaks.first, "Mín" to peaks.second)) AssistChip({ engine.showPeak(peak.first) },
-                { Text("$name ${formatValue(peak.second, true, false, engine.settings.unit)} em ${time(engine.videoTime(peak.first))} ›", fontSize = 12.sp) })
+                { Text("$name ${formatValue(peak.second, true, false, engine.settings.unit)} em ${time(engine.videoTime(peak.first))} ›", fontSize = 12.sp, style = tnumStyle()) })
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(engine.videoFixed, { engine.fixColors(!engine.videoFixed) }, { Text("Cores fixas no vídeo todo", fontSize = 12.sp) })
@@ -342,9 +498,18 @@ private fun PlaybackBar(engine: Engine) {
 @Composable
 private fun Empty(engine: Engine, actions: Actions, modifier: Modifier) {
     Column(modifier.padding(30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Rounded.Thermostat, null, tint = Accent, modifier = Modifier.size(64.dp))
-        Text(engine.status, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 12.dp))
-        Button(actions.connect) { Text("Conectar câmera") }
+        Box(
+            Modifier.size(80.dp).clip(CircleShape).background(Card).border(1.dp, Hairline, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.Thermostat, null, tint = Accent, modifier = Modifier.size(44.dp))
+        }
+        Text(engine.status, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 14.dp))
+        Button(actions.connect) {
+            Icon(Icons.Rounded.Usb, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Conectar câmera")
+        }
     }
 }
 
@@ -354,6 +519,7 @@ private fun Toasts(engine: Engine) {
     LaunchedEffect(text) { delay(2500L + text.length * 35L); engine.message = null }
     Box(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = 90.dp, start = 24.dp, end = 24.dp), contentAlignment = Alignment.BottomCenter) {
         Text(text, textAlign = TextAlign.Center, fontSize = 13.sp,
-            modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xF02A3246)).clickable { engine.message = null }.padding(14.dp))
+            modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xF21A202E))
+                .border(1.dp, Hairline, RoundedCornerShape(14.dp)).clickable { engine.message = null }.padding(horizontal = 16.dp, vertical = 12.dp))
     }
 }

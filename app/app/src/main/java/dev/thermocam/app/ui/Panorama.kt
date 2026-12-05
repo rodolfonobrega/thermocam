@@ -59,8 +59,8 @@ fun PanoramaPage(engine: Engine, capture: Capture, onBack: () -> Unit) = Page("P
             }
         }
         Column(Modifier.padding(14.dp)) {
-            Text(picked?.let { "Ponto tocado: " + v(plane.v[it.second * plane.w + it.first]) } ?: "Toque na imagem para ler a temperatura", fontSize = 18.sp)
-            Text("Máxima ${v(capture.info.optDouble("max").toFloat())} · mínima ${v(capture.info.optDouble("min").toFloat())}", fontSize = 13.sp)
+            Text(picked?.let { "Ponto tocado: " + v(plane.v[it.second * plane.w + it.first]) } ?: "Toque na imagem para ler a temperatura", fontSize = 18.sp, style = tnumStyle())
+            Text("Máxima ${v(capture.info.optDouble("max").toFloat())} · mínima ${v(capture.info.optDouble("min").toFloat())}", fontSize = 13.sp, style = tnumStyle())
             Hint("Cores de ${v(colors.lo)} a ${v(colors.hi)}. Dois dedos aproximam. A paleta é a escolhida na aba Imagem.")
         }
     }

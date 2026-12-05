@@ -29,6 +29,8 @@ class Renderer(private val density: Float) {
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; isFakeBoldText = true }
+    private val pill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xB8090B10.toInt() }
+    private val pillRect = RectF()
 
     fun matrix(s: Settings, quarter: Int, w: Float, h: Float, view: Viewport): Matrix {
         val turned = quarter % 2 != 0
@@ -46,7 +48,7 @@ class Renderer(private val density: Float) {
 
     fun draw(
         canvas: Canvas, w: Float, h: Float, scene: Scene, quarter: Int, view: Viewport = Viewport(),
-        draft: Shape? = null, unitScale: Float = density,
+        draft: Shape? = null, unitScale: Float = density, selectedId: Int? = null, erasing: Boolean = false,
     ) {
         val s = scene.settings
         val out = scene.out
@@ -67,11 +69,18 @@ class Renderer(private val density: Float) {
         fun value(v: Float) = formatValue(v, out.celsius, out.difference, s.unit, false)
         fun label(x: Float, y: Float, content: String, color: Int) {
             val width = text.measureText(content)
+            val padX = 4.5f * u
+            val padY = 2.5f * u
+            val minX = maxOf(2f, area.left + 2f)
+            val maxX = maxOf(minX, minOf(w, area.right) - width - padX * 2f - 2f)
             var tx = x + 9f * u
-            if (tx + width > minOf(w, area.right)) tx = x - 9f * u - width
-            val ty = (y - 6f * u).coerceIn(maxOf(0f, area.top) + text.textSize, minOf(h, area.bottom) - 4f * u)
+            if (tx + width + padX * 2f > minOf(w, area.right)) tx = x - 9f * u - width - padX * 2f
+            tx = tx.coerceIn(minX, maxX)
+            val ty = (y - 6f * u).coerceIn(maxOf(0f, area.top) + text.textSize + padY, minOf(h, area.bottom) - padY - 2f)
+            pillRect.set(tx - padX, ty - text.textSize - padY * 0.4f, tx + width + padX, ty + padY * 1.4f)
+            canvas.drawRoundRect(pillRect, 4f * u, 4f * u, pill)
             text.color = color
-            canvas.drawText(content, maxOf(2f, tx), ty, text)
+            canvas.drawText(content, tx, ty, text)
         }
         fun cross(r: Reading, color: Int, content: String) {
             val p = map(r.x + 0.5f, r.y + 0.5f)
@@ -94,8 +103,17 @@ class Renderer(private val density: Float) {
         val stats = out.shapes.associate { it.first.id to it.second }
         for (shape in scene.shapes + listOfNotNull(draft)) {
             val st = if (shape === draft) null else stats[shape.id]
-            line.color = if (shape === draft) 0xffffea00.toInt() else Color.WHITE
-            line.strokeWidth = 1.8f * u
+            line.color = when {
+                shape === draft -> 0xffffea00.toInt()
+                erasing -> 0xffff5a5f.toInt()
+                shape.id == selectedId -> 0xffff8a4c.toInt()
+                else -> Color.WHITE
+            }
+            line.strokeWidth = when {
+                erasing -> 2.2f * u
+                shape.id == selectedId -> 2.5f * u
+                else -> 1.8f * u
+            }
             val p = shape.points
             when (shape.kind) {
                 ShapeKind.POINT -> {

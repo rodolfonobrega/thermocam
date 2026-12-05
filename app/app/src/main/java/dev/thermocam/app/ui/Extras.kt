@@ -6,6 +6,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -65,8 +68,8 @@ fun UserModes(engine: Engine) {
     Title("Meus modos")
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (m in engine.modes) InputChip(false, { engine.useMode(m) }, { Text(m.name) },
-            trailingIcon = { Text("✕", color = Muted, modifier = Modifier.clickable { removing = m }.padding(horizontal = 4.dp)) })
-        AssistChip({ naming = true }, { Text("+ Salvar atual") })
+            trailingIcon = { Icon(Icons.Rounded.Close, "Apagar modo", tint = Muted, modifier = Modifier.size(16.dp).clickable { removing = m }) })
+        AssistChip({ naming = true }, { Text("Salvar atual") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(16.dp)) })
     }
     if (naming) TextDialog("Nome do modo", "", { naming = false }) { if (it.isNotEmpty()) engine.saveMode(it) }
     removing?.let { m ->

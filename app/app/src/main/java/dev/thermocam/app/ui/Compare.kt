@@ -96,7 +96,7 @@ fun ComparePage(engine: Engine, a: Capture, b: Capture, onBack: () -> Unit) = Pa
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
             if (c.shift.score < SHIFT_TRUSTED) Text("Não consegui alinhar as duas imagens: a diferença por ponto pode enganar. Fotografe do mesmo lugar.", color = Accent, fontSize = 13.sp)
             else Text("Imagens alinhadas: deslocamento ${c.shift.dx}, ${c.shift.dy} pixels (confiança ${(c.shift.score * 100).toInt()}%).", fontSize = 12.sp, color = Muted)
-            @Composable fun row(name: String, x: Float, y: Float) = Text("$name: ${v(x)} → ${v(y)}  (${d(y - x)})", fontSize = 14.sp, modifier = Modifier.padding(vertical = 2.dp))
+            @Composable fun row(name: String, x: Float, y: Float) = Text("$name: ${v(x)} → ${v(y)}  (${d(y - x)})", fontSize = 14.sp, style = tnumStyle(), modifier = Modifier.padding(vertical = 2.dp))
             row("Máxima", c.before.out.frameStats.max.value, c.after.out.frameStats.max.value)
             row("Mínima", c.before.out.frameStats.min.value, c.after.out.frameStats.min.value)
             for ((s, st) in c.marks) st.second?.let { row(s.title, if (s.isArea) st.first.average else st.first.max.value, if (s.isArea) it.average else it.max.value) }

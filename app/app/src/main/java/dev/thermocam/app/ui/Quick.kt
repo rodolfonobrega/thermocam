@@ -1,17 +1,28 @@
 package dev.thermocam.app.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.thermocam.app.*
@@ -19,37 +30,199 @@ import dev.thermocam.app.core.*
 import kotlin.math.abs
 import kotlin.math.floor
 
-/** Atalhos da tela principal: medir, escolher as miras e apagar marcações. */
+/** Atalhos da tela principal: medir, escolher as miras, travar escala e apagar marcações. */
 @Composable
-fun QuickBar(engine: Engine, tool: Tool, onTool: (Tool) -> Unit) {
+fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Unit, onSelect: (Int?) -> Unit) {
     if (engine.scene == null) return
     val s = engine.settings
     var crosses by remember { mutableStateOf(false) }
-    var erasing by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        FilterChip(tool == Tool.POINT, {
-            if (tool == Tool.POINT) onTool(Tool.MOVE) else { onTool(Tool.POINT); engine.message = "Toque na imagem para medir. Toque num ponto para removê-lo." }
-        }, { Text("＋ Ponto") })
-        FilterChip(tool == Tool.RECT, {
-            if (tool == Tool.RECT) onTool(Tool.MOVE) else { onTool(Tool.RECT); engine.message = "Arraste na imagem para medir uma área." }
-        }, { Text("▭ Área") })
-        Box {
-            AssistChip({ crosses = true }, { Text("Miras ▾") })
-            DropdownMenu(crosses, { crosses = false }) {
-                @Composable fun item(name: String, on: Boolean, change: Settings) =
-                    DropdownMenuItem({ Text(name) }, { engine.update(change) }, leadingIcon = { Checkbox(on, null) })
-                item("Mais quente", s.showHot, s.copy(showHot = !s.showHot))
-                item("Mais frio", s.showCold, s.copy(showCold = !s.showCold))
-                item("Centro", s.showCenter, s.copy(showCenter = !s.showCenter))
+
+    if (tool == Tool.ERASE) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp)
+                .clip(RoundedCornerShape(18.dp)).background(DangerSurface)
+                .border(1.dp, Hot.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(Icons.Rounded.DeleteOutline, "Modo apagar", tint = Hot, modifier = Modifier.size(18.dp))
+            Text("Toque para apagar", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White, modifier = Modifier.weight(1f))
+            if (engine.shapes.isNotEmpty()) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(12.dp)).background(Hot.copy(alpha = 0.18f))
+                        .border(1.dp, Hot.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .clickable {
+                            engine.changeShapes(emptyList())
+                            onSelect(null)
+                            onTool(Tool.MOVE)
+                        }.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(Icons.Rounded.DeleteSweep, "Limpar tudo", tint = Hot, modifier = Modifier.size(16.dp))
+                    Text("Limpar (${engine.shapes.size})", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Hot, style = tnumStyle())
+                }
+            }
+            Row(
+                Modifier.clip(RoundedCornerShape(12.dp)).background(CardElevated)
+                    .border(1.dp, Hairline, RoundedCornerShape(12.dp))
+                    .clickable { onTool(Tool.MOVE) }.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(Icons.Rounded.Check, "Concluir", tint = Color.White, modifier = Modifier.size(16.dp))
+                Text("OK", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
             }
         }
-        if (engine.shapes.isNotEmpty()) Box {
-            AssistChip({ erasing = true }, { Text("Apagar ▾") })
-            DropdownMenu(erasing, { erasing = false }) {
-                DropdownMenuItem({ Text("Apagar a última marcação") }, { erasing = false; engine.changeShapes(engine.shapes.dropLast(1)) })
-                DropdownMenuItem({ Text("Apagar todas (${engine.shapes.size})") }, { erasing = false; engine.changeShapes(emptyList()) })
+        return
+    }
+
+    val anyCross = s.showHot || s.showCold || s.showCenter
+    val locked = s.image.scaleMode != ScaleMode.AUTO
+
+    @Composable
+    fun toolPill(target: Tool, label: String, hint: String) {
+        val active = tool == target
+        Row(
+            Modifier.clip(RoundedCornerShape(12.dp))
+                .background(if (active) Accent.copy(alpha = 0.2f) else Card)
+                .border(1.dp, if (active) Accent else Hairline, RoundedCornerShape(12.dp))
+                .clickable {
+                    onSelect(null)
+                    if (active) onTool(Tool.MOVE) else { onTool(target); engine.message = hint }
+                }.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(target.icon, label, tint = if (active) Accent else Color.White, modifier = Modifier.size(16.dp))
+            Text(label, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (active) Accent else Color.White, maxLines = 1)
+        }
+    }
+
+    @Composable
+    fun iconToggle(
+        icon: ImageVector,
+        description: String,
+        active: Boolean,
+        badge: String? = null,
+        tint: Color = if (active) Accent else Muted,
+        onClick: () -> Unit,
+    ) {
+        Box(
+            Modifier.clip(RoundedCornerShape(12.dp))
+                .background(if (active) tint.copy(alpha = 0.18f) else Card)
+                .border(1.dp, if (active) tint.copy(alpha = 0.6f) else Hairline, RoundedCornerShape(12.dp))
+                .clickable(onClick = onClick).padding(horizontal = 9.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(icon, description, tint = tint, modifier = Modifier.size(17.dp))
+                if (badge != null) Text(badge, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tint, style = tnumStyle())
             }
+        }
+    }
+
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(18.dp)).background(Panel)
+            .border(1.dp, Hairline, RoundedCornerShape(18.dp))
+            .horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        toolPill(Tool.POINT, "Ponto", "Toque na imagem para medir. Toque num ponto para removê-lo.")
+        toolPill(Tool.RECT, "Área", "Arraste na imagem para medir uma área.")
+        toolPill(Tool.LINE, "Linha", "Arraste na imagem para traçar um perfil térmico.")
+        Box(Modifier.width(1.dp).height(20.dp).background(Hairline))
+        Box {
+            iconToggle(Icons.Rounded.CenterFocusWeak, "Miras", anyCross) { crosses = true }
+            DropdownMenu(crosses, { crosses = false }) {
+                @Composable fun item(name: String, icon: ImageVector, iconTint: Color, on: Boolean, change: Settings) =
+                    DropdownMenuItem(
+                        text = { Text(name) },
+                        onClick = { engine.update(change) },
+                        leadingIcon = { Icon(icon, null, tint = iconTint, modifier = Modifier.size(18.dp)) },
+                        trailingIcon = { Checkbox(on, null) },
+                    )
+                item("Mais quente", Icons.Rounded.Whatshot, Hot, s.showHot, s.copy(showHot = !s.showHot))
+                item("Mais frio", Icons.Rounded.AcUnit, Cold, s.showCold, s.copy(showCold = !s.showCold))
+                item("Centro", Icons.Rounded.Add, Color.White, s.showCenter, s.copy(showCenter = !s.showCenter))
+            }
+        }
+        iconToggle(
+            if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+            if (locked) "Voltar à escala automática" else "Travar escala",
+            locked,
+        ) {
+            engine.edit { it.copy(scaleMode = if (it.scaleMode == ScaleMode.AUTO) ScaleMode.LOCKED else ScaleMode.AUTO) }
+        }
+        if (engine.shapes.isNotEmpty()) {
+            iconToggle(
+                Icons.Rounded.DeleteOutline,
+                "Apagar marcações",
+                false,
+                badge = "${engine.shapes.size}",
+                tint = Hot,
+            ) {
+                onSelect(null)
+                onTool(Tool.ERASE)
+                engine.message = "Toque numa marcação para apagar ou use Limpar."
+            }
+        }
+    }
+}
+
+/** Barra contextual exibida ao tocar numa marcação no modo Mover. */
+@Composable
+fun SelectedShapeBar(engine: Engine, selectedId: Int?, onDismiss: () -> Unit) {
+    if (selectedId == null) return
+    val shape = engine.shapes.firstOrNull { it.id == selectedId } ?: return
+    val out = engine.scene?.out ?: return
+    val st = out.shapes.firstOrNull { it.first.id == selectedId }?.second
+    val unit = engine.settings.unit
+    fun f(v: Float) = formatValue(v, out.celsius, out.difference, unit, false)
+
+    var renaming by remember { mutableStateOf(false) }
+    var limiting by remember { mutableStateOf(false) }
+    if (renaming) TextDialog("Nome da marcação ${shape.label}", shape.name, { renaming = false }) { n ->
+        engine.changeShapes(engine.shapes.map { if (it.id == shape.id) it.copy(name = n) else it })
+    }
+    if (limiting) LimitsDialog(shape, unit, { limiting = false }) { above, below ->
+        engine.changeShapes(engine.shapes.map { if (it.id == shape.id) it.copy(above = above, below = below) else it })
+    }
+
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(14.dp)).background(Card)
+            .border(1.dp, Accent.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(shape.title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Accent, maxLines = 1)
+            if (st != null) {
+                val summary = if (shape.kind == ShapeKind.POINT) f(st.max.value)
+                else "máx ${f(st.max.value)} · mín ${f(st.min.value)} · méd ${f(st.average)}"
+                Text(summary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, style = tnumStyle(), maxLines = 1)
+            }
+        }
+        IconButton({ renaming = true }, Modifier.size(36.dp)) {
+            Icon(Icons.Rounded.Edit, "Renomear", tint = Color.White, modifier = Modifier.size(18.dp))
+        }
+        IconButton({ limiting = true }, Modifier.size(36.dp)) {
+            Icon(Icons.Rounded.NotificationsActive, "Alarme da marcação",
+                tint = if (shape.above != null || shape.below != null) Accent else Muted, modifier = Modifier.size(18.dp))
+        }
+        IconButton({
+            engine.changeShapes(engine.shapes.filter { it.id != shape.id })
+            onDismiss()
+        }, Modifier.size(36.dp)) {
+            Icon(Icons.Rounded.DeleteOutline, "Apagar marcação", tint = Hot, modifier = Modifier.size(18.dp))
+        }
+        IconButton(onDismiss, Modifier.size(36.dp)) {
+            Icon(Icons.Rounded.Close, "Fechar seleção", tint = Muted, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -111,14 +284,24 @@ fun ScaleEditor(engine: Engine, what: ScaleEdit, close: () -> Unit) {
         ScaleEdit.HIGH -> NumberDialog("Máximo da escala (${unit.symbol})", toUnit(hi, unit), close) { high(fromUnit(it, unit)) }
         ScaleEdit.BOTH -> {
             val bounds = remember { floor(minOf(out.frameStats.min.value, lo) - 10f)..floor(maxOf(out.frameStats.max.value, hi) + 25f) }
-            ModalBottomSheet(close, scrimColor = androidx.compose.ui.graphics.Color(0x22000000)) {
-                Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-                    Text("Escala de cores", fontSize = 16.sp)
+            ModalBottomSheet(close, containerColor = Panel, scrimColor = Color(0x44000000)) {
+                Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Escala de cores", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     TempControl("Máximo", hi, unit, bounds) { high(it) }
                     TempControl("Mínimo", lo, unit, bounds) { low(it) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        FilterChip(i.scaleMode == ScaleMode.AUTO, { engine.edit { it.copy(scaleMode = ScaleMode.AUTO) } }, { Text("Automática") })
-                        FilterChip(i.scaleMode == ScaleMode.LOCKED, { engine.edit { it.copy(scaleMode = ScaleMode.LOCKED) } }, { Text("Travar") })
+                        FilterChip(
+                            i.scaleMode == ScaleMode.AUTO,
+                            { engine.edit { it.copy(scaleMode = ScaleMode.AUTO) } },
+                            { Text("Automática") },
+                            leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(16.dp)) },
+                        )
+                        FilterChip(
+                            i.scaleMode == ScaleMode.LOCKED,
+                            { engine.edit { it.copy(scaleMode = ScaleMode.LOCKED) } },
+                            { Text("Travar") },
+                            leadingIcon = { Icon(Icons.Rounded.Lock, null, Modifier.size(16.dp)) },
+                        )
                         Spacer(Modifier.weight(1f))
                         TextButton(close) { Text("Pronto") }
                     }

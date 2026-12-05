@@ -1,6 +1,7 @@
 package dev.thermocam.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -14,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -29,8 +31,11 @@ fun fromUnit(v: Float, unit: TempUnit) = when (unit) {
 }
 
 @Composable
-fun Title(text: String) = Text(text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Accent,
-    modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
+fun tnumStyle(): TextStyle = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+
+@Composable
+fun Title(text: String) = Text(text.uppercase(), fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 0.7.sp, color = Accent,
+    modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
 
 @Composable
 fun Hint(text: String, modifier: Modifier = Modifier) =
@@ -57,7 +62,10 @@ fun Explained(title: String, help: String?, trailing: @Composable () -> Unit) {
             }
             trailing()
         }
-        if (open && help != null) Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Card).padding(10.dp)) {
+        if (open && help != null) Box(
+            Modifier.fillMaxWidth().padding(bottom = 4.dp).clip(RoundedCornerShape(12.dp)).background(Card)
+                .border(1.dp, Hairline, RoundedCornerShape(12.dp)).padding(10.dp)
+        ) {
             Hint(help)
         }
     }
@@ -73,7 +81,7 @@ fun Knob(
     help: String? = null, steps: Int = 0, onChange: (Float) -> Unit,
 ) {
     Column {
-        Explained(title, help) { Text(shown, color = Muted, fontSize = 13.sp) }
+        Explained(title, help) { Text(shown, color = Muted, fontSize = 13.sp, style = tnumStyle()) }
         Slider(value.coerceIn(range.start, range.endInclusive), onChange, valueRange = range, steps = steps,
             modifier = Modifier.height(30.dp))
     }
@@ -100,14 +108,29 @@ fun NumberDialog(title: String, initial: Float, onDismiss: () -> Unit, onValue: 
 fun TempControl(title: String, celsius: Float, unit: TempUnit, bounds: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
     var typing by remember { mutableStateOf(false) }
     val shown = "%.1f %s".format(toUnit(celsius, unit), unit.symbol)
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            TextButton({ onChange(celsius - 1f) }, contentPadding = PaddingValues(0.dp)) { Text("−1") }
-            TextButton({ onChange(celsius - 0.1f) }, contentPadding = PaddingValues(0.dp)) { Text("−,1") }
-            TextButton({ typing = true }) { Text(shown, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface) }
-            TextButton({ onChange(celsius + 0.1f) }, contentPadding = PaddingValues(0.dp)) { Text("+,1") }
-            TextButton({ onChange(celsius + 1f) }, contentPadding = PaddingValues(0.dp)) { Text("+1") }
+    @Composable fun stepButton(label: String, delta: Float) {
+        Box(
+            Modifier.clip(RoundedCornerShape(8.dp)).background(Card).border(1.dp, Hairline, RoundedCornerShape(8.dp))
+                .clickable { onChange(celsius + delta) }.padding(horizontal = 8.dp, vertical = 5.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Accent, style = tnumStyle())
+        }
+    }
+    Column(Modifier.padding(vertical = 2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            stepButton("−1", -1f)
+            stepButton("−0,1", -0.1f)
+            Box(
+                Modifier.clip(RoundedCornerShape(8.dp)).background(CardElevated).border(1.dp, Hairline, RoundedCornerShape(8.dp))
+                    .clickable { typing = true }.padding(horizontal = 9.dp, vertical = 5.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(shown, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, style = tnumStyle())
+            }
+            stepButton("+0,1", 0.1f)
+            stepButton("+1", 1f)
         }
         Slider(celsius.coerceIn(bounds.start, bounds.endInclusive), onChange, valueRange = bounds, modifier = Modifier.height(28.dp))
     }

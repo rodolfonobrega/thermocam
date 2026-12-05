@@ -226,11 +226,13 @@ No menu ⋮ de cada captura: Nome e anotação, Relatório PDF, Ver foto comum, 
 
 Foto comum junto: ligue em Mais > Guardar também a foto comum. A câmera do celular fica ligada enquanto a opção estiver ativa."""),
     Topic("Referência", "Atalhos na tela da câmera", """
-Abaixo da imagem: "＋ Ponto" liga o modo de medir (toque na imagem para criar um ponto, toque num ponto para removê-lo; toque de novo no botão para sair). "▭ Área" mede um retângulo arrastado. "Miras" escolhe quais marcas automáticas aparecem: mais quente, mais frio e centro. "Apagar" aparece quando há marcações. Os atalhos somem enquanto uma aba está aberta.
+Abaixo da imagem ficam os atalhos de ícone: "Ponto" (toque na imagem para criar um ponto, toque num ponto para removê-lo; toque de novo no botão para sair), "Área" (arraste um retângulo), "Linha" (arraste para traçar um perfil), Miras (liga ou desliga mais quente, mais frio e centro), Cadeado (trava ou destrava a escala de cores) e Lixeira (ativa o modo de apagar ao tocar numa marcação, ou "Limpar" para apagar todas).
+
+No modo Mover, tocar em qualquer marcação abre uma barra rápida com a leitura, renomear, alarme e apagar. Tocar nos cartões Máxima, Centro ou Mínima no topo também liga ou desliga cada mira. Os atalhos somem enquanto uma aba está aberta.
 
 Na barra da escala: arraste o dedo sobre um trecho para usar só aquela faixa de temperaturas; toque na barra para o ajuste fino; toque no número de um dos lados para digitar o valor. Toque no nome da escala para voltar à automática (ou, estando na automática, para travar).
 
-Medir numa foto já tirada: abra a Biblioteca, toque na foto e use "＋ Ponto". A foto guarda as temperaturas de todos os pixels. Os pontos novos valem enquanto ela está aberta; o botão de foto salva uma cópia com eles. A imagem que está na galeria do celular é só uma figura e não permite medir."""),
+Medir numa foto já tirada: abra a Biblioteca, toque na foto e use "Ponto" ou "Área". A foto guarda as temperaturas de todos os pixels. Os pontos novos valem enquanto ela está aberta; o botão de foto salva uma cópia com eles. A imagem que está na galeria do celular é só uma figura e não permite medir."""),
     Topic("Referência", "Captura automática", """
 Recordes (aba Mais): escolha Nova máxima, Nova mínima ou as duas e toque em Começar. Sai uma foto de partida e depois uma a cada vez que o recorde for superado pela variação mínima escolhida. A leitura precisa se manter por 1 segundo, há 5 segundos no mínimo entre fotos e o limite é de 50. Mudar emissividade ou distância recomeça a contagem. Cada foto vai para a Biblioteca com o valor no nome. Para parar, toque no aviso sobre a imagem.
 

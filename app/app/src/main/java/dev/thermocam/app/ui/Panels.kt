@@ -9,8 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -201,25 +200,44 @@ fun MeasurePanel(engine: Engine, tool: Tool, onTool: (Tool) -> Unit) {
     val out = engine.scene?.out
     fun f(v: Float, difference: Boolean = out?.difference == true) = formatValue(v, out?.celsius == true, difference, s.unit)
     Title("Desenhar na imagem")
-    Chips(Tool.entries, tool, { it.label }, onSelect = onTool)
-    Hint(if (tool == Tool.MOVE) "Arraste uma marcação para movê-la; segure o dedo nela para apagar. Dois dedos dão zoom, toque duplo volta."
-        else if (tool == Tool.POINT) "Toque na imagem para medir; toque num ponto existente para removê-lo."
-        else "Toque ou arraste sobre a imagem para criar.")
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (t in Tool.entries) FilterChip(
+            selected = t == tool,
+            onClick = { onTool(t) },
+            label = { Text(t.label) },
+            leadingIcon = { Icon(t.icon, null, Modifier.size(16.dp)) },
+        )
+    }
+    Hint(when (tool) {
+        Tool.MOVE -> "Toque numa marcação para ver/editar, arraste para mover, ou segure para apagar. Dois dedos dão zoom, toque duplo volta."
+        Tool.POINT -> "Toque na imagem para medir; toque num ponto existente para removê-lo."
+        Tool.ERASE -> "Toque em qualquer marcação na imagem para apagá-la."
+        else -> "Toque ou arraste sobre a imagem para criar."
+    })
     val results = out?.shapes.orEmpty().filter { (shape, _) -> engine.shapes.any { it.id == shape.id } }
     var renaming by remember { mutableStateOf<Shape?>(null) }
     var limiting by remember { mutableStateOf<Shape?>(null) }
     limiting?.let { r -> LimitsDialog(r, s.unit, { limiting = null }) { above, below -> engine.changeShapes(engine.shapes.map { if (it.id == r.id) it.copy(above = above, below = below) else it }) } }
     renaming?.let { r -> TextDialog("Nome da marcação ${r.label}", r.name, { renaming = null }) { n -> engine.changeShapes(engine.shapes.map { if (it.id == r.id) it.copy(name = n) else it }) } }
     for ((shape, st) in results) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(Card).padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(Card)
+                .border(1.dp, Hairline, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 6.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(shape.title + " ✎", color = Accent, fontSize = 12.sp, maxLines = 2,
-                    modifier = Modifier.width(64.dp).clickable { renaming = engine.shapes.firstOrNull { it.id == shape.id } })
+                Row(
+                    Modifier.width(74.dp).clickable { renaming = engine.shapes.firstOrNull { it.id == shape.id } }.padding(end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(shape.title, color = Accent, fontSize = 12.sp, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
+                    Icon(Icons.Rounded.Edit, "Renomear", tint = Accent.copy(alpha = 0.7f), modifier = Modifier.size(12.dp))
+                }
                 Column(Modifier.weight(1f)) {
-                    if (shape.kind == ShapeKind.POINT) Text(f(st.max.value), fontSize = 17.sp)
+                    if (shape.kind == ShapeKind.POINT) Text(f(st.max.value), fontSize = 17.sp, style = tnumStyle())
                     else {
-                        Text("máx ${f(st.max.value)}   mín ${f(st.min.value)}", fontSize = 13.sp)
-                        Text("média ${f(st.average)}   Δ ${f(st.max.value - st.min.value, true)}", fontSize = 12.sp, color = Muted)
+                        Text("máx ${f(st.max.value)}   mín ${f(st.min.value)}", fontSize = 13.sp, style = tnumStyle())
+                        Text("média ${f(st.average)}   Δ ${f(st.max.value - st.min.value, true)}", fontSize = 12.sp, color = Muted, style = tnumStyle())
                     }
                 }
                 IconButton({ limiting = engine.shapes.firstOrNull { it.id == shape.id } }) {
@@ -229,7 +247,7 @@ fun MeasurePanel(engine: Engine, tool: Tool, onTool: (Tool) -> Unit) {
             }
             engine.rate { it.shapes[shape.label] }?.let { r ->
                 if (out?.celsius == true && !out.difference) Text("Variação: " + rateText(r, if (shape.isArea) st.average else st.max.value,
-                    shape.above ?: if (s.alarmHigh) s.alarmHighC else null, s.unit), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(bottom = 4.dp))
+                    shape.above ?: if (s.alarmHigh) s.alarmHighC else null, s.unit), fontSize = 12.sp, color = Muted, style = tnumStyle(), modifier = Modifier.padding(bottom = 4.dp))
             }
             st.profile?.let { p -> LineChart(listOf(Series("perfil de ${shape.label}", Accent, p.toList())), { f(it) }, Modifier.fillMaxWidth().padding(bottom = 6.dp)) }
         }
@@ -273,6 +291,8 @@ fun FusionPanel(engine: Engine, requestCamera: () -> Unit) {
     if (s.fusion == Fusion.OFF) return
     if (s.fusion != Fusion.SPLIT) Knob("Intensidade", s.fusionStrength, 0.1f..1f, "${(s.fusionStrength * 100).toInt()}%") { engine.update(s.copy(fusionStrength = it)) }
     Button({ engine.autoAlignFusion() }, enabled = !engine.aligning, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Icon(Icons.Rounded.AutoFixHigh, null, Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
         Text(if (engine.aligning) "Procurando o encaixe…" else "Alinhar automaticamente")
     }
     Hint("O botão faz as duas imagens coincidirem sozinho, comparando os contornos. Aponte para um objeto que aparece nas duas câmeras (monitor ligado, caneca quente, mão), à distância em que vai usar, e toque. " +
@@ -282,10 +302,16 @@ fun FusionPanel(engine: Engine, requestCamera: () -> Unit) {
     Knob("Zoom", a.scale, 0.6f..2.8f, "%.2f×".format(a.scale)) { set(a.copy(scale = it)) }
     Knob("Horizontal do sensor", a.dx, -100f..100f, "%.0f".format(a.dx)) { set(a.copy(dx = it)) }
     Knob("Vertical do sensor", a.dy, -100f..100f, "%.0f".format(a.dy)) { set(a.copy(dy = it)) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton({ set(a.copy(quarter = (a.quarter + 1) % 4)) }) { Text("Girar foto") }
-        OutlinedButton({ set(a.copy(mirror = !a.mirror)) }) { Text("Espelhar foto") }
-        OutlinedButton({ set(dev.thermocam.app.core.Alignment()) }) { Text("Zerar") }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton({ set(a.copy(quarter = (a.quarter + 1) % 4)) }) {
+            Icon(Icons.Rounded.RotateRight, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Girar foto")
+        }
+        OutlinedButton({ set(a.copy(mirror = !a.mirror)) }) {
+            Icon(Icons.Rounded.Flip, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Espelhar foto")
+        }
+        OutlinedButton({ set(dev.thermocam.app.core.Alignment()) }) {
+            Icon(Icons.Rounded.Refresh, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Zerar")
+        }
     }
     Toggle("Usar a câmera frontal", s.frontCamera, "Ligue se a térmica estiver virada para o mesmo lado da câmera de selfie.") { engine.update(s.copy(frontCamera = it)) }
 }
@@ -336,8 +362,12 @@ fun MorePanel(engine: Engine, requestCamera: () -> Unit, openCalibration: () -> 
     if (i.liveMode != LiveMode.NORMAL) TextButton({ engine.restartHold() }) { Text("Recomeçar a partir de agora") }
     Title("Orientação")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton({ engine.update(s.copy(rotation = (s.rotation + 1) % 4)) }) { Text("Girar 90°") }
-        OutlinedButton({ engine.update(s.copy(mirror = !s.mirror)) }) { Text(if (s.mirror) "Desespelhar" else "Espelhar") }
+        OutlinedButton({ engine.update(s.copy(rotation = (s.rotation + 1) % 4)) }) {
+            Icon(Icons.Rounded.RotateRight, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Girar 90°")
+        }
+        OutlinedButton({ engine.update(s.copy(mirror = !s.mirror)) }) {
+            Icon(Icons.Rounded.Flip, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (s.mirror) "Desespelhar" else "Espelhar")
+        }
     }
     Title("Temperatura ao longo do tempo")
     val data = engine.trend.takeLast(600)
@@ -348,16 +378,22 @@ fun MorePanel(engine: Engine, requestCamera: () -> Unit, openCalibration: () -> 
         val colors = listOf(Good, Accent, Color(0xFFD7A6FF), Color(0xFFFFE066))
         data.last().shapes.keys.take(4).forEachIndexed { n, k -> series += Series(k, colors[n], data.map { it.shapes[k] }) }
         LineChart(series, { formatValue(it, out?.celsius == true, out?.difference == true, s.unit) }, Modifier.fillMaxWidth())
-        engine.rate { it.center }?.let { r -> if (out?.celsius == true && !out.difference) Text("Centro: " + rateText(r, data.last().center, if (s.alarmHigh) s.alarmHighC else null, s.unit), fontSize = 13.sp) }
+        engine.rate { it.center }?.let { r -> if (out?.celsius == true && !out.difference) Text("Centro: " + rateText(r, data.last().center, if (s.alarmHigh) s.alarmHighC else null, s.unit), fontSize = 13.sp, style = tnumStyle()) }
         Hint("Últimos ${(data.last().time - data.first().time) / 1000} s, uma amostra a cada meio segundo.")
     } else Hint("O gráfico aparece com a câmera ao vivo.")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton({ engine.exportTrend() }) { Text("Exportar planilha") }
-        OutlinedButton({ engine.clearTrend() }) { Text("Limpar") }
+        OutlinedButton({ engine.exportTrend() }) {
+            Icon(Icons.Rounded.Download, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Exportar planilha")
+        }
+        OutlinedButton({ engine.clearTrend() }) {
+            Icon(Icons.Rounded.DeleteOutline, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Limpar")
+        }
     }
     Title("Ajustar com termômetro")
     Hint("Um assistente com a imagem na tela e a área de medição marcada.")
-    Button(openCalibration, Modifier.fillMaxWidth()) { Text("Abrir assistente de calibração") }
+    Button(openCalibration, Modifier.fillMaxWidth()) {
+        Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Abrir assistente de calibração")
+    }
     EmissivityFinder(engine)
     Title("Captura automática de recordes")
     Hint("Tira uma foto ao começar e outra cada vez que a temperatura passar do recorde. Olha a imagem inteira.")
@@ -371,19 +407,27 @@ fun MorePanel(engine: Engine, requestCamera: () -> Unit, openCalibration: () -> 
         engine.update(engine.settings.copy(recordStep = Math.round(v * 10) / 10f))
     }
     Button({ engine.toggleRecords() }, Modifier.fillMaxWidth(), enabled = engine.recordStatus != null || engine.source == Source.LIVE) {
+        Icon(if (engine.recordStatus != null) Icons.Rounded.Stop else Icons.Rounded.TrackChanges, null, Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
         Text(if (engine.recordStatus != null) "Parar captura de recordes" else "Começar captura de recordes")
     }
     Title("Vídeo radiométrico")
     Hint("Guarda a temperatura de cada pixel: dá para tocar de novo, marcar pontos depois e exportar planilha. Fica na biblioteca (não é um MP4).")
     Chips(listOf(5, 8, 25), engine.settings.rawFps, { "$it qps · ~${it * 3 / 2} MB/min" }) { engine.update(engine.settings.copy(rawFps = it)) }
     Button({ engine.toggleRawVideo() }, Modifier.fillMaxWidth(), enabled = engine.rawStatus != null || engine.source == Source.LIVE) {
+        Icon(if (engine.rawStatus != null) Icons.Rounded.Stop else Icons.Rounded.FiberManualRecord, null, Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
         Text(if (engine.rawStatus != null) "Parar vídeo radiométrico" else "Gravar vídeo radiométrico")
     }
     Title("Panorama")
     Hint("Junta várias imagens numa só, maior. Mova devagar para o lado ou para cima, sem girar, numa cena com contornos. As emendas podem aparecer.")
-    Button({ engine.startPanorama() }, Modifier.fillMaxWidth(), enabled = engine.panoramaStatus == null && engine.source == Source.LIVE) { Text("Começar panorama") }
+    Button({ engine.startPanorama() }, Modifier.fillMaxWidth(), enabled = engine.panoramaStatus == null && engine.source == Source.LIVE) {
+        Icon(Icons.Rounded.Panorama, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Começar panorama")
+    }
     Title("Ferramentas")
-    Button({ reporting = true }, Modifier.fillMaxWidth(), enabled = engine.scene != null) { Text("Relatório PDF do que está na tela") }
+    Button({ reporting = true }, Modifier.fillMaxWidth(), enabled = engine.scene != null) {
+        Icon(Icons.Rounded.PictureAsPdf, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Relatório PDF do que está na tela")
+    }
     Toggle("Guardar também a foto comum", engine.keepPhoto, "Cada foto térmica leva junto uma foto da câmera do celular, para lembrar o que era. A câmera do celular fica ligada enquanto isto estiver ativo.") { on ->
         if (on) requestCamera(); engine.keepVisiblePhoto(on)
     }

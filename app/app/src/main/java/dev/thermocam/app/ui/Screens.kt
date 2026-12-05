@@ -6,23 +6,27 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -37,10 +41,11 @@ fun Page(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() 
     BackHandler(onBack = onBack)
     Surface(Modifier.fillMaxSize(), color = Ink) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
                 IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Voltar") }
-                Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Text(title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
             }
+            HorizontalDivider(color = Hairline)
             content()
         }
     }
@@ -54,9 +59,15 @@ private val MATERIALS = listOf(
 )
 
 @Composable
-private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(Panel).padding(14.dp)) {
-        Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Accent)
+private fun Group(title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(Panel)
+            .border(1.dp, Hairline, RoundedCornerShape(16.dp)).padding(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+            Icon(icon, null, tint = Accent, modifier = Modifier.size(18.dp))
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Accent)
+        }
         content()
     }
 }
@@ -66,8 +77,8 @@ fun SettingsPage(engine: Engine, openCalibration: () -> Unit, onBack: () -> Unit
     val s = engine.settings
     val env = engine.activeEnvironment
     val out = engine.scene?.out
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
-        Group("Material (emissividade)") {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 6.dp)) {
+        Group("Material (emissividade)", Icons.Rounded.Texture) {
             Hint("Quanto a superfície emite calor, de 0 a 1. É o ajuste que mais muda a leitura. Na dúvida, use 0,95. " +
                 "Metais brilhantes enganam muito: cole um pedaço de fita isolante preta e meça em cima dela com 0,95.")
             Chips(MATERIALS, MATERIALS.firstOrNull { kotlin.math.abs(it.second - env.emissivity) < 0.001 }, { "${it?.first} %.2f".format(it?.second) }) { m ->
@@ -75,7 +86,7 @@ fun SettingsPage(engine: Engine, openCalibration: () -> Unit, onBack: () -> Unit
             }
             Knob("Emissividade", env.emissivity.toFloat(), 0.05f..1f, "%.2f".format(env.emissivity)) { v -> engine.env { it.copy(emissivity = Math.round(v * 100) / 100.0) } }
         }
-        Group("Ambiente") {
+        Group("Ambiente", Icons.Rounded.Thermostat) {
             Knob("Distância até o alvo", env.distanceM.toFloat(), 0.2f..20f, "%.1f m".format(env.distanceM),
                 "Corrige a atmosfera. Use a distância aproximada; abaixo de 3 m faz pouca diferença.") { v -> engine.env { it.copy(distanceM = Math.round(v * 10) / 10.0) } }
             Knob("Temperatura refletida", env.reflectedC.toFloat(), -20f..80f, "%.0f °C".format(env.reflectedC),
@@ -85,11 +96,12 @@ fun SettingsPage(engine: Engine, openCalibration: () -> Unit, onBack: () -> Unit
             env.ambientC?.let { a -> Knob("Temperatura do ar", a.toFloat(), -20f..60f, "%.0f °C".format(a)) { v -> engine.env { it.copy(ambientC = Math.round(v).toDouble()) } } }
             Knob("Umidade do ar", env.humidity.toFloat(), 0f..100f, "${env.humidity}%", "60% serve na maioria dos casos.") { v -> engine.env { it.copy(humidity = Math.round(v)) } }
         }
-        Group("Ajuste fino com termômetro") {
-            Text("Correção atual: × %.4f  %+.2f °C".format(env.gain, env.offsetC), fontSize = 13.sp)
+        Group("Ajuste fino com termômetro", Icons.Rounded.Tune) {
+            Text("Correção atual: × %.4f  %+.2f °C".format(env.gain, env.offsetC), fontSize = 13.sp, style = tnumStyle())
+            Spacer(Modifier.height(6.dp))
             OutlinedButton(openCalibration) { Text("Abrir assistente de calibração") }
         }
-        Group("Alarmes") {
+        Group("Alarmes", Icons.Rounded.NotificationsActive) {
             Toggle("Avisar acima de um limite", s.alarmHigh, "Bom para quadros elétricos (60 °C) ou comida e forno.") { engine.update(s.copy(alarmHigh = it)) }
             if (s.alarmHigh) TempControl("Máxima", s.alarmHighC, s.unit, 0f..180f) { engine.update(engine.settings.copy(alarmHighC = it)) }
             Toggle("Avisar abaixo de um limite", s.alarmLow, "Bom para geladeiras, freezers e risco de condensação.") { engine.update(s.copy(alarmLow = it)) }
@@ -103,7 +115,7 @@ fun SettingsPage(engine: Engine, openCalibration: () -> Unit, onBack: () -> Unit
             Toggle("Som", s.alarmSound) { engine.update(s.copy(alarmSound = it)) }
             Toggle("Vibração", s.alarmVibrate) { engine.update(s.copy(alarmVibrate = it)) }
         }
-        Group("Exibição e arquivos") {
+        Group("Exibição e arquivos", Icons.Rounded.DisplaySettings) {
             Chips(TempUnit.entries, s.unit, { it.symbol }) { engine.update(s.copy(unit = it)) }
             Explained("Posição da escala de cores", "Vale para a tela, as fotos e os vídeos. Na lateral sobra mais altura para a imagem.") {}
             Chips(ScalePosition.entries, s.scalePosition, { it.label }) { engine.update(s.copy(scalePosition = it)) }
@@ -114,7 +126,7 @@ fun SettingsPage(engine: Engine, openCalibration: () -> Unit, onBack: () -> Unit
             Toggle("Copiar fotos para a galeria", s.saveToGallery, "A biblioteca do app sempre guarda os dados brutos, para reanalisar depois.") { engine.update(s.copy(saveToGallery = it)) }
             Knob("Intervalo da foto automática", s.timelapseSeconds.toFloat(), 2f..120f, "${s.timelapseSeconds} s") { engine.update(s.copy(timelapseSeconds = Math.round(it))) }
         }
-        Group("Calibração e privacidade") {
+        Group("Calibração e privacidade", Icons.Rounded.VerifiedUser) {
             Text("Câmera conectada: ${engine.cameraSerial ?: "nenhuma"}", fontSize = 13.sp)
             Text("Calibração em uso: ${engine.calibrationSerial ?: "nenhuma (valores brutos)"}", fontSize = 13.sp)
             Hint("Cada câmera tem a sua calibração de fábrica. O app já traz a da sua (EA6311888); outra unidade mostraria só valores brutos.")
@@ -147,44 +159,89 @@ fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (
             engine.library.annotate(c, title, note); items = engine.library.list()
         }
     }
-    if (items.size >= 2) Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedButton({ picking = !picking; first = null }) { Text(if (picking) "Cancelar comparação" else "Antes e depois") }
+    if (items.size >= 2) Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedButton({ picking = !picking; first = null }) {
+            Icon(if (picking) Icons.Rounded.Close else Icons.Rounded.Compare, null, Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(if (picking) "Cancelar comparação" else "Antes e depois")
+        }
         if (picking) Text(if (first == null) "Toque na primeira" else "Toque na segunda", fontSize = 12.sp, color = Accent)
     }
-    if (items.isEmpty()) Hint("As capturas aparecem aqui. Elas guardam os dados brutos: dá para abrir depois, medir outros pontos, trocar paleta e emissividade.", Modifier.padding(20.dp))
+    if (items.isEmpty()) Column(
+        Modifier.fillMaxWidth().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(64.dp).clip(CircleShape).background(Panel).border(1.dp, Hairline, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.PhotoLibrary, null, tint = Muted, modifier = Modifier.size(30.dp))
+        }
+        Hint("As capturas aparecem aqui. Elas guardam os dados brutos: dá para abrir depois, medir outros pontos, trocar paleta e emissividade.")
+    }
     LazyVerticalGrid(GridCells.Adaptive(160.dp), contentPadding = PaddingValues(10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items(items, key = { it.id }) { c ->
             val image = remember(c.id) { BitmapFactory.decodeFile(c.thumbnail.path)?.asImageBitmap() }
-            Column(Modifier.clip(RoundedCornerShape(14.dp)).background(if (first?.id == c.id) Card else Panel).clickable {
-                if (!picking) { if (c.kind == "pano") panorama(c) else { engine.open(c); onBack() } } else if (c.kind.isEmpty()) {
-                    val a = first
-                    if (a == null) first = c else if (a.id != c.id) { picking = false; first = null; if (a.time <= c.time) compare(a, c) else compare(c, a) }
+            val isFirst = first?.id == c.id
+            Column(
+                Modifier.clip(RoundedCornerShape(14.dp)).background(if (isFirst) Card else Panel)
+                    .border(if (isFirst) 2.dp else 1.dp, if (isFirst) Accent else Hairline, RoundedCornerShape(14.dp))
+                    .clickable {
+                        if (!picking) { if (c.kind == "pano") panorama(c) else { engine.open(c); onBack() } } else if (c.kind.isEmpty()) {
+                            val a = first
+                            if (a == null) first = c else if (a.id != c.id) { picking = false; first = null; if (a.time <= c.time) compare(a, c) else compare(c, a) }
+                        }
+                    },
+            ) {
+                Box(Modifier.fillMaxWidth().aspectRatio(0.8f)) {
+                    if (image != null) Image(image, c.id, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    if (c.kind == "video") Row(
+                        Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xB8090B10)).padding(horizontal = 6.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, null, tint = Accent, modifier = Modifier.size(12.dp))
+                        Text("%d:%02d".format(c.info.optInt("seconds") / 60, c.info.optInt("seconds") % 60),
+                            fontSize = 10.sp, color = Color.White, style = tnumStyle())
+                    }
+                    if (c.kind == "pano") Text(
+                        "Panorama",
+                        fontSize = 10.sp, color = Color.White,
+                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xB8090B10)).padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                    if (c.info.optBoolean("celsius")) Text(
+                        "%.1f °C".format(c.info.optDouble("max")),
+                        fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color.White, style = tnumStyle(),
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xB8090B10)).padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
                 }
-            }) {
-                if (image != null) Image(image, c.id, Modifier.fillMaxWidth().aspectRatio(0.8f), contentScale = ContentScale.Crop)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(start = 10.dp, top = 4.dp, bottom = 4.dp)) {
-                        if (c.title.isNotEmpty()) Text(c.title, fontSize = 13.sp, maxLines = 1)
-                        Text(SimpleDateFormat("dd/MM HH:mm", Locale.ROOT).format(java.util.Date(c.time)), fontSize = 12.sp)
-                        if (c.kind == "video") Text("▶ vídeo %d:%02d".format(c.info.optInt("seconds") / 60, c.info.optInt("seconds") % 60), fontSize = 11.sp, color = Accent)
-                        if (c.kind == "pano") Text("panorama", fontSize = 11.sp, color = Accent)
-                        if (c.info.optBoolean("celsius")) Text("máx %.1f °C".format(c.info.optDouble("max")), fontSize = 11.sp, color = Muted)
+                    Column(Modifier.weight(1f).padding(start = 10.dp, top = 6.dp, bottom = 6.dp)) {
+                        if (c.title.isNotEmpty()) Text(c.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                        Text(SimpleDateFormat("dd/MM HH:mm", Locale.ROOT).format(java.util.Date(c.time)),
+                            fontSize = 11.sp, color = Muted, style = tnumStyle())
                     }
                     var menu by remember { mutableStateOf(false) }
                     Box {
                         IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "Opções", tint = Muted) }
                         DropdownMenu(menu, { menu = false }) {
-                            @Composable fun item(label: String, action: () -> Unit) = DropdownMenuItem({ Text(label) }, { menu = false; action() })
-                            item("Nome e anotação") { editing = c }
-                            if (c.kind.isEmpty()) item("Relatório PDF") { engine.reportCapture(c) }
-                            if (c.photoFile.exists()) item("Ver foto comum") { showing = c }
+                            @Composable fun item(label: String, icon: ImageVector, tint: Color = Color.White, action: () -> Unit) =
+                                DropdownMenuItem(
+                                    text = { Text(label) },
+                                    onClick = { menu = false; action() },
+                                    leadingIcon = { Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp)) },
+                                )
+                            item("Nome e anotação", Icons.Rounded.Edit) { editing = c }
+                            if (c.kind.isEmpty()) item("Relatório PDF", Icons.Rounded.PictureAsPdf) { engine.reportCapture(c) }
+                            if (c.photoFile.exists()) item("Ver foto comum", Icons.Rounded.PhotoCamera) { showing = c }
                             val uri = c.info.optString("uri")
-                            if (uri.isNotEmpty()) item("Compartilhar imagem") {
+                            if (uri.isNotEmpty()) item("Compartilhar imagem", Icons.Rounded.Share) {
                                 val send = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, Uri.parse(uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 context.startActivity(Intent.createChooser(send, "Compartilhar"))
                             }
-                            item("Apagar") { removing = c }
+                            item("Apagar", Icons.Rounded.DeleteOutline, Hot) { removing = c }
                         }
                     }
                 }
