@@ -190,3 +190,17 @@ Cópia do original: `analysis/dados-camera/autocalib/original-antes-do-teste.bin
 **Replug com a calibração desligada** (observação do usuário): estalos ao plugar e depois param,
 ou seja, o ajuste parece persistir. Não conferido por leitura: após o replug o botão 5 mostra de
 novo `00 02` em todos os seletores (estado 512). O destravamento continua desconhecido.
+
+### Destravamento do estado 512: análise estática (2026-12-05), sem resposta ainda
+
+- O Java do app antigo não envia transferências de controle (só `getFileDescriptor`/`close`).
+- `uvc_open` da libuvc do fabricante não envia controle; o único reset do HCUSBSDK fica no caminho
+  CUsbDriverLibusb, e esta câmera usa o caminho libuvc.
+- Há uma segunda pilha USB que o registrador não cobriu: `lib_thermal_module.so` (via JNA,
+  F1UsbModuleHelper), `libusbCam_host.so`, `libhikdsp.so`, `libdadsp.so`, todas sobre
+  `libusb-1.0.so` (funções hal_usbcam_host_init, soft_reset, pass_through_write). Suspeita
+  principal; NÃO demonstrado que roda para esta câmera.
+- Na captura, a transferência #0 já veio com tamanho certo: o destravamento é anterior a ela.
+- Próximo passo possível: segunda captura cobrindo as duas libusb, com marcador de carga,
+  biblioteca chamadora e ganchos em claim/alt setting/configuração/reset/clear_halt/strings/submit.
+  Botão 5 antes e depois para amarrar a causa. Depende de novo OK do usuário.
