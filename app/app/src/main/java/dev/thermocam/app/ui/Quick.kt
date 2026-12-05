@@ -158,6 +158,20 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
         ) {
             engine.edit { it.copy(scaleMode = if (it.scaleMode == ScaleMode.AUTO) ScaleMode.LOCKED else ScaleMode.AUTO) }
         }
+        if (engine.source == Source.LIVE) {
+            val calibration = engine.cameraCalibration ?: s.autoCalibration
+            iconToggle(
+                if (calibration == false) Icons.Rounded.SyncDisabled else Icons.Rounded.Autorenew,
+                when (calibration) {
+                    null -> "Desligar a calibração automática"
+                    true -> "Calibração automática ligada. Toque para desligar"
+                    false -> "Calibração automática desligada. Toque para ligar"
+                },
+                calibration == true,
+                badge = if (engine.calibrationFailed) "!" else null,
+                tint = when { engine.calibrationFailed -> Hot; calibration == true -> Accent; else -> Muted },
+            ) { engine.toggleCalibration() }
+        }
         if (engine.shapes.isNotEmpty()) {
             iconToggle(
                 Icons.Rounded.DeleteOutline,

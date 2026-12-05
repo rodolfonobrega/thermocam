@@ -48,6 +48,8 @@ data class Settings(
     val alarmDeltaC: Float = 10f,
     val alarmAction: AlarmAction = AlarmAction.NOTHING,
     val alarmVideoSeconds: Int = 15,
+    /** calibração automática da câmera, reaplicada a cada conexão; null = nunca escolhida, não envia nada */
+    val autoCalibration: Boolean? = null,
 )
 
 /** Formata uma leitura na unidade escolhida. */
@@ -122,6 +124,7 @@ fun Settings.toJson(): JSONObject {
         .put("roomTemp", roomTempC?.toDouble() ?: JSONObject.NULL).put("roomHumidity", roomHumidity ?: JSONObject.NULL)
         .put("volumeShutter", volumeShutter).put("rawFps", rawFps).put("recordHigh", recordHigh).put("recordLow", recordLow).put("recordStep", recordStep.toDouble())
         .put("alarmDelta", alarmDelta).put("alarmDeltaC", alarmDeltaC.toDouble()).put("alarmAction", alarmAction.name).put("alarmVideo", alarmVideoSeconds)
+        .put("autoCalibration", autoCalibration ?: JSONObject.NULL)
         .put("timelapse", timelapseSeconds).put("gallery", saveToGallery).put("scalePosition", scalePosition.name)
 }
 
@@ -154,6 +157,7 @@ fun settingsFromJson(o: JSONObject): Settings {
         frontCamera = o.optBoolean("front"),
         alignment = Alignment(a.optInt("quarter", d.alignment.quarter), a.optBoolean("mirror"),
             a.f("scale", d.alignment.scale), a.f("dx", 0f), a.f("dy", 0f)),
+        autoCalibration = if (o.isNull("autoCalibration")) null else o.optBoolean("autoCalibration"),
         timelapseSeconds = o.optInt("timelapse", d.timelapseSeconds), saveToGallery = o.optBoolean("gallery", true),
         scalePosition = o.pick("scalePosition", d.scalePosition),
         roomTempC = if (o.isNull("roomTemp")) null else o.optDouble("roomTemp").toFloat(),

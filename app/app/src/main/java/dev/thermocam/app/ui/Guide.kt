@@ -24,7 +24,7 @@ Plugue a câmera no celular e aceite as permissões (câmera e USB). A imagem ap
 
 Nos primeiros 5 minutos a câmera ainda está esquentando e a leitura varia mais.
 
-De vez em quando a imagem congela por um instante com um estalo: é o obturador interno recalibrando. É normal.
+De vez em quando a imagem congela por um instante com um estalo: é o obturador interno recalibrando. É normal, e dá para desligar a calibração automática no atalho com as setas em círculo, abaixo da imagem.
 
 O Android pede a permissão de "câmera" porque a térmica USB é um dispositivo de vídeo."""),
     Topic("Começo", "A tela principal", """
@@ -226,7 +226,7 @@ No menu ⋮ de cada captura: Nome e anotação, Relatório PDF, Ver foto comum, 
 
 Foto comum junto: ligue em Mais > Guardar também a foto comum. A câmera do celular fica ligada enquanto a opção estiver ativa."""),
     Topic("Referência", "Atalhos na tela da câmera", """
-Abaixo da imagem ficam os atalhos de ícone: "Ponto" (toque na imagem para criar um ponto, toque num ponto para removê-lo; toque de novo no botão para sair), "Área" (arraste um retângulo), "Linha" (arraste para traçar um perfil), Miras (liga ou desliga mais quente, mais frio e centro), Cadeado (trava ou destrava a escala de cores) e Lixeira (ativa o modo de apagar ao tocar numa marcação, ou "Limpar" para apagar todas).
+Abaixo da imagem ficam os atalhos de ícone: "Ponto" (toque na imagem para criar um ponto, toque num ponto para removê-lo; toque de novo no botão para sair), "Área" (arraste um retângulo), "Linha" (arraste para traçar um perfil), Miras (liga ou desliga mais quente, mais frio e centro), Cadeado (trava ou destrava a escala de cores), Setas em círculo (calibração automática: aceso = ligada, cortado = desligada; aparece só ao vivo. A câmera volta ligada quando é plugada, e o app reenvia sua escolha a cada conexão. Desligada, a leitura pode se desviar com o tempo; ligue de novo se desconfiar) e Lixeira (ativa o modo de apagar ao tocar numa marcação, ou "Limpar" para apagar todas).
 
 No modo Mover, tocar em qualquer marcação abre uma barra rápida com a leitura, renomear, alarme e apagar. Tocar nos cartões Máxima, Centro ou Mínima no topo também liga ou desliga cada mira. Os atalhos somem enquanto uma aba está aberta.
 

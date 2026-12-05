@@ -63,6 +63,10 @@ class Engine(private val context: Context) {
     var trend by mutableStateOf<List<Sample>>(emptyList()); private set
     var calibrationSerial by mutableStateOf<String?>(null); private set
     var cameraSerial by mutableStateOf<String?>(null); private set
+    /** estado da calibração automática informado pela câmera ligada agora; null = ainda não lido */
+    var cameraCalibration by mutableStateOf<Boolean?>(null); private set
+    var calibrationFailed by mutableStateOf(false); private set
+    private var calibrationAsked = false
     var aligning by mutableStateOf(false); private set
     /** quartos de volta extras por causa da rotação da tela */
     @Volatile var displayQuarter = 0
@@ -183,7 +187,10 @@ class Engine(private val context: Context) {
         val calibration = library.calibrationFor(serial)
         calibrationSerial = calibration?.serial
         tasks.add { pipeline.reset(); pipeline.radiometry = calibration?.let { Radiometry(it) } }
-        val c = Camera(d, connection)
+        cameraCalibration = null; calibrationFailed = false; calibrationAsked = false
+        var opened: Camera? = null
+        val c = Camera(d, connection, settings.autoCalibration) { result -> main.post { opened?.let { calibrationResult(it, result) } } }
+        opened = c
         camera = c
         if (source != Source.REVIEW) { still = null; source = Source.LIVE; status = "Conectando…" }
         reader = thread(name = "camera") {
@@ -206,7 +213,30 @@ class Engine(private val context: Context) {
         camera?.running = false
         reader?.join(2500)
         reader = null; camera = null; pending.set(null); fps = 0f
+        cameraCalibration = null; calibrationFailed = false; calibrationAsked = false
         if (source == Source.LIVE) { source = Source.NONE; status = "Plugue a câmera" }
+    }
+
+    /** Sem estado conhecido, o primeiro toque desliga: a câmera volta ligada a cada vez que é plugada. */
+    fun toggleCalibration() {
+        val c = camera ?: return
+        val on = (cameraCalibration ?: settings.autoCalibration)?.not() ?: false
+        calibrationAsked = true; calibrationFailed = false
+        update(settings.copy(autoCalibration = on))
+        c.requestCalibration(on)
+    }
+
+    private fun calibrationResult(from: Camera, result: Result<Boolean>) {
+        if (camera !== from) return
+        val asked = calibrationAsked
+        calibrationAsked = false
+        result.onSuccess { on ->
+            cameraCalibration = on; calibrationFailed = false
+            if (asked) message = if (on) "Calibração automática ligada." else "Calibração automática desligada: sem estalos sozinhos."
+        }.onFailure {
+            cameraCalibration = null; calibrationFailed = true
+            message = "Não consegui ajustar a calibração automática: ${it.message}"
+        }
     }
 
     private fun demo() {
