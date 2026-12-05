@@ -78,3 +78,115 @@ Dados em `teste-1/` (log, descritores, 5 quadros, quadro.png, analisar.py).
 - Linha 192, índice 202 incrementa a cada quadro (contador).
 - O botão 3 (comando XU) não foi necessário.
 - A conferir: deriva ao longo do tempo e obturador/NUC depois de plugar a câmera a frio.
+
+## Calibração automática (autoshutter): análise estática, 2026-12-05 (nada enviado à câmera)
+Fontes: libMicroDM (sha256 8c6ee83a…), libHCUSBSDK (63207226…), SdkLog_20261201_133716789 e _20261205_010240316.
+Endereços no padrão Ghidra.
+
+Provado no código:
+- `UVCDeviceControllor::cmdSetAutoCalib` (MicroDM 0x2a53c4): se o tipo de stream não é 4 nem 5, lê o bloco
+  USB_IMAGE_ENHANCEMENT_EX (comando 2080), altera o byte 0x7c da estrutura (ligado=2, desligado=1) e grava
+  o bloco inteiro (comando 2081). A leitura do estado (chamada em 0x2a1d34) interpreta byte==2 como ligado.
+- `ConvertData<USB_IMAGE_ENHANCEMENT_EX>` (HCUSBSDK 0x4a2888) e `ParseRecvData` (0x49ca40): no fio são
+  226 bytes (0xE2); byte 0 = canal; estrutura 0x7c = byte 0x4E (78) do fio.
+
+Observado nos logs do app antigo:
+- `HoldCommand` antes do GET 2080: seletor 2, subfunção 5, canal 1, SID 0.
+- GET 2080 seguido de SET 2081 em 01:03:50 e 01:03:53 (05/12) e 13:41:19 (01/12). O conteúdo não é
+  registrado: não prova que essas gravações foram o botão de calibração.
+
+Também no código:
+- Em 0x2a2afc e 0x2a2c10 o SDK lê o byte 0x7c, desliga a autocalibração se estava em 2, executa outros
+  comandos de correção (0x27, 0x2c) e religa. Três leitores concordam no deslocamento e no valor.
+
+Inferido:
+- A câmera estala sozinha com o nosso app, que não envia comandos do fabricante para isso: o obturador é
+  comandado dentro dela.
+- O stream desta câmera (StreamProcess9App no log) não é do tipo 4/5, logo o ajuste é na própria câmera.
+
+Sequência prevista (XU 10, wIndex 0x0A00):
+1. GET_LEN seletor 5; SET_CUR seletor 5 = [2, 5, 1, 0] cortado/preenchido até esse tamanho. O log mostra
+   `GET_LEN[2]`, então o que sai no fio é [2, 5]. Isto é uma escrita mesmo quando só se quer ler.
+2. GET_LEN seletor 2: abortar se não for exatamente 226. GET_CUR seletor 2. Guardar cópia. Byte 78 deve ser 1 ou 2;
+   senão abortar. (O deslocamento de leitura que `ParseRecvData` tira do objeto de protocolo, +0xc, não foi
+   verificado; estas duas travas protegem contra uma resposta com prefixo.)
+3. Para mudar: mesmo bloco com apenas o byte 78 trocado; SET_CUR seletor 2; reler e comparar.
+
+Não se sabe: se o ajuste persiste ao desconectar; comando da calibração manual (comando 10 do MicroDriver,
+`triggerManualCalibration` 0x219608) ainda não analisado.
+
+### Tentativa de leitura na câmera (2026-12-05, app de teste, nada gravado)
+
+**Observado.** Sem stream de vídeo aberto, XU 10 (wIndex 0x0A00), só pedidos GET:
+- GET_LEN com wLength 4 nos seletores 1 a 8: sempre 2 bytes `00 02` (512 LE), inclusive em 7 e 8.
+- GET_INFO: seletores 1,2,3,5 = `03`; 4 e 6 = `01`; 7 e 8 = `00` (sem suporte).
+- Botão 4 abortou na trava (tamanho do seletor 5 fora de 2..4). Nenhum SET foi enviado.
+
+**Contradiz o previsto acima.** O registro do app antigo mostra `GET_LEN[2]` na troca de função;
+a câmera agora responde 512. A previsão "no fio vai [2,5]" fica SEM confirmação. Diferença não
+explicada (o app antigo sempre perguntava durante o uso; não testado com stream aberto).
+
+**Ler o bloco não é um GET puro** (análise estática). CommonDeviceConfig (0x412428) chama
+ReadDataWithCond (0x494abc) -> estratégia UVC (Uvc10::ReadDataStrategy 0x479bf0):
+1. transferência de SAÍDA (bmRequestType 0x21) com um pedido curto, no mesmo seletor do bloco;
+2. depois a entrada (0xA1/0x81) com a resposta, até 512 bytes. Os dados começariam após 3 bytes
+   (inferência: o salto de 3 só aparece no caminho em pedaços; no caminho simples nada mostra eco).
+wIndex é preenchido em DoControlDataSync (0x47d0fc).
+**(SUPERADO pela captura real abaixo; não implementar)** **Marcador leitura/gravação** (DoUvcCommonExcuteImpl<2080>, 0x3b281c): leitura monta o pedido
+`[03, 00, x]` com bRequest 0x81; gravação monta `[03, 88, ...]` com bRequest 0x01.
+CommonDeviceConfig decide pelo segundo byte (0 = ler, outro = gravar). Qualquer código futuro de
+leitura deve recusar o envio se o byte 1 não for 0x00 ou o bRequest não for 0x81.
+NÃO confirmado: o byte x (canal 01 ou subfunção 05), se a saída vai mesmo com bRequest 0x81
+(é o que os bytes copiados dão, estranho para uma saída), e se a câmera usa Uvc10 ou Uvc20.
+Portanto o passo 2 do roteiro acima (GET direto de 226 bytes) está incompleto.
+
+**Correção:** o botão 3 do app de teste não tem registro de ter enviado a troca de função
+(nenhuma linha `wIndex=0a00` em teste-1 nem em teste-app-dados-final).
+
+**Replug (2026-12-05).** Câmera desplugada e plugada de novo, ThermoCam fechado, só o botão 5:
+mesmas respostas (GET_LEN `00 02` nos seletores 1 a 8, mesmos GET_INFO). Não era estado
+acumulado do streaming. A causa da diferença para o `GET_LEN[2]` do app antigo segue
+desconhecida. Parado aqui: nenhum SET enviado à câmera.
+
+## Calibração automática: CAPTURA REAL do app antigo (2026-12-05) — substitui o previsto acima
+
+Cópia do app antigo com um registrador no lugar da libusb1.0.so (`captura-usb/shim.c`), internet
+bloqueada, desinstalada depois. Registro: `analysis/dados-camera/captura-thg-usb.log`/`.json`
+(392 transferências de controle, sequência sem buracos; fora do git).
+O usuário desligou e religou o ícone; o estado final é o inicial (ligado).
+
+Todas em wIndex 0x0A00 (XU 10):
+
+| passo | bmRequestType/bRequest | wValue | tamanho | dados |
+|---|---|---|---|---|
+| troca de função | 21 01 | 0500 | 2 (GET_LEN do seletor 5 = 2) | `02 05` |
+| tamanho | A1 85 (wLength 4) | 0200 | resposta 2 bytes | `4F 00` = 79 |
+| ler bloco | A1 81 | 0200 | 79 | byte 0 = 01 (canal), byte 78 = estado |
+| gravar | 21 01 | 0200 | 79 | o mesmo bloco, só o byte 78 trocado |
+
+Byte 78: `02` = autocalibração LIGADA, `01` = DESLIGADA. Desligar: leu 02, gravou 01.
+Religar: leu 01, gravou 02. Nos dois casos o app relê o tamanho antes de gravar.
+
+**Erros das seções anteriores:** o bloco tem 79 bytes (não 226); ler é um GET_CUR comum depois da
+troca de função (NÃO há "pedido" de saída no seletor do bloco nesta câmera).
+
+**O 512 explicado só em parte.** Logo depois da sessão do app antigo, sem desplugar, o app de teste
+recebeu os tamanhos certos (sel. 2 = 79, 4 = 4, 5 = 2). Antes, tudo respondia `00 02`. Algo na
+abertura do app antigo, que não passou pelo registrador (a primeira transferência já veio certa),
+coloca a câmera nesse estado. Fora do registrador ficaram: `libusb-1.0.so` (usada por
+libusbCam_host), chamadas Java de UsbDeviceConnection e operações libusb que não são
+control_transfer (set_configuration, set_interface_alt_setting, reset_device).
+Atenção: o GET_LEN depende da última troca de função, que a câmera guarda entre apps; o 79 no
+app de teste veio da última troca do app antigo. Um 79 só vale logo após o nosso `02 05`. O que é, e se dura após replugar: NÃO sabemos.
+GET_INFO nesta câmera parece devolver sobra do pedido anterior; não usar.
+
+### Nosso código leu e gravou (2026-12-05, app de teste, autorizado pelo usuário)
+
+Sem replugar desde a sessão do app antigo. `02 05` no seletor 5, GET_LEN 2 = 79, bloco lido
+idêntico ao lido pelo app antigo. Gravado com byte 78 = 01; releitura bate byte a byte.
+Cópia do original: `analysis/dados-camera/autocalib/original-antes-do-teste.bin`.
+**Efeito confirmado pelo usuário:** os estalos pararam. Estado atual na câmera: DESLIGADA.
+
+**Replug com a calibração desligada** (observação do usuário): estalos ao plugar e depois param,
+ou seja, o ajuste parece persistir. Não conferido por leitura: após o replug o botão 5 mostra de
+novo `00 02` em todos os seletores (estado 512). O destravamento continua desconhecido.

@@ -55,6 +55,14 @@ class MainActivity : Activity() {
                 .setPositiveButton("Enviar") { _, _ -> withCamera { it.enableThermalStream(); shoot(it, "xu") } }
                 .setNegativeButton("Cancelar", null).show()
         }
+        button("4. Ler autocalibração") { withCamera { calib(it, null) } }
+        button("5. Só tamanhos (nenhuma escrita)") { withCamera { it.readLengths() } }
+        fun confirm(title: String, target: Int) = AlertDialog.Builder(this).setTitle(title)
+            .setMessage("Grava o bloco de ajustes de imagem na câmera, trocando só o byte da calibração automática.")
+            .setPositiveButton("Gravar") { _, _ -> withCamera { calib(it, target) } }
+            .setNegativeButton("Cancelar", null).show()
+        button("6. Desligar autocalibração (grava)") { confirm("Desligar?", 1) }
+        button("7. Ligar autocalibração (grava)") { confirm("Ligar?", 2) }
         image = ImageView(this).apply { adjustViewBounds = true }
         root.addView(image, LayoutParams(LayoutParams.MATCH_PARENT, 600))
         logView = TextView(this).apply { textSize = 11f; setTextIsSelectable(true) }
@@ -100,6 +108,13 @@ class MainActivity : Activity() {
                 log("ERRO: ${e.javaClass.simpleName}: ${e.message}")
             } finally { busy = false }
         }
+    }
+
+    private fun calib(p: Probe, target: Int?) {
+        val stamp = System.currentTimeMillis()
+        var n = 0
+        val v = p.autoCalib(target) { File(dir, "ajustes-imagem-$stamp-${n++}.bin").writeBytes(it) }
+        log("RESULTADO: calibração automática ${if (v == 2) "LIGADA" else "DESLIGADA"} (byte 78=$v)")
     }
 
     private fun shoot(p: Probe, tag: String) {

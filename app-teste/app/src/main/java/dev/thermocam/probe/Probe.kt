@@ -55,6 +55,83 @@ class Probe(
         Thread.sleep(50)
     }
 
+    /** Apenas pedidos de leitura (GET_LEN, 4 bytes como o app antigo). Nenhuma escrita. */
+    fun readLengths() {
+        val unit = 10
+        if (desc.units.none { it.id == unit }) throw IOException("a câmera não declara a XU 10")
+        val vc = iface(desc.vcInterface)
+        val index = (unit shl 8) or desc.vcInterface
+        if (!conn.claimInterface(vc, true)) throw IOException("não consegui reservar a interface de controle")
+        try {
+            for (selector in 1..8) {
+                runCatching { control(IN, 0x86, selector shl 8, index, ByteArray(1)) }   // GET_INFO
+                    .onFailure { log("seletor $selector info: ${it.message}") }
+                runCatching { control(IN, GET_LEN, selector shl 8, index, ByteArray(4)) }
+                    .onFailure { log("seletor $selector len: ${it.message}") }
+                Thread.sleep(30)
+            }
+        } finally { conn.releaseInterface(vc) }
+    }
+
+    /**
+     * Autocalibração, com os comandos capturados do app antigo (analysis/protocolo.md).
+     * target nulo só lê; 1 desliga, 2 liga. Só o byte 78 do bloco lido é trocado.
+     */
+    fun autoCalib(target: Int?, save: (ByteArray) -> Unit): Int {
+        require(target == null || target == 1 || target == 2)
+        val unit = 10
+        if (desc.units.none { it.id == unit }) throw IOException("a câmera não declara a XU 10; não vou enviar nada")
+        val vc = iface(desc.vcInterface)
+        val index = (unit shl 8) or desc.vcInterface
+        if (!conn.claimInterface(vc, true)) throw IOException("não consegui reservar a interface de controle")
+        try {
+            fun length(selector: Int): Int {
+                val b = ByteArray(4)
+                if (control(IN, GET_LEN, selector shl 8, index, b) != 2) throw IOException("GET_LEN inesperado no seletor $selector")
+                return (b[0].toInt() and 0xff) or ((b[1].toInt() and 0xff) shl 8)
+            }
+            fun checkBlockLength() {
+                val n = length(2)
+                if (n != 79) throw IOException("seletor 2 tem $n bytes, esperava 79; parei")
+            }
+            fun read(): ByteArray {
+                checkBlockLength()
+                val b = ByteArray(79)
+                val got = control(IN, GET_CUR, 2 shl 8, index, b)
+                if (got != 79) throw IOException("leitura incompleta: $got de 79 bytes")
+                return b
+            }
+            fun write(b: ByteArray) {
+                checkBlockLength()
+                val sent = control(OUT, SET_CUR, 2 shl 8, index, b.copyOf())
+                if (sent != 79) throw IOException("gravação incompleta: $sent de 79 bytes")
+                Thread.sleep(200)
+            }
+            val n5 = length(5)
+            if (n5 != 2) throw IOException("seletor 5 tem $n5 bytes, esperava 2; não enviei nada")
+            if (control(OUT, SET_CUR, 5 shl 8, index, byteArrayOf(2, 5)) != 2) throw IOException("troca de função incompleta")
+            Thread.sleep(50)
+            val original = read()
+            save(original)
+            val now = original[78].toInt()
+            if (original[0].toInt() != 1 || now !in 1..2) throw IOException("bloco inesperado (byte0=${original[0]}, byte78=$now); não gravei")
+            if (target == null || target == now) return now
+            val wanted = original.copyOf().also { it[78] = target.toByte() }
+            try {
+                write(wanted)
+                val after = read()
+                save(after)
+                if (!after.contentEquals(wanted)) throw IOException("a releitura não bate com o gravado")
+                return after[78].toInt()
+            } catch (e: IOException) {
+                log("FALHA: ${e.message}. Regravando o bloco original uma vez.")
+                write(original)
+                log(if (read().contentEquals(original)) "original restaurado e conferido" else "ATENÇÃO: o original NÃO conferiu")
+                throw e
+            }
+        } finally { conn.releaseInterface(vc) }
+    }
+
     /** Probe/commit UVC padrão e leitura bulk. Devolve os quadros montados. */
     fun capture(frame: Frame, wanted: Int): List<ByteArray> {
         val vc = iface(desc.vcInterface)
