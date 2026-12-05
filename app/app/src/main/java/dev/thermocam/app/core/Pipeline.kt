@@ -1,0 +1,326 @@
+package dev.thermocam.app.core
+
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+
+enum class Contrast { LINEAR, EQUALIZE, DETAIL }
+enum class ScaleMode { AUTO, LOCKED, MANUAL, AREAS, AROUND }
+enum class IsoMode { OFF, ABOVE, BELOW, BETWEEN, OUTSIDE }
+enum class IsoStyle { PAINT, ONLY, HIDE }
+enum class SuperRes { OFF, BICUBIC, LANCZOS, MULTIFRAME }
+enum class LiveMode { NORMAL, HOLD_MAX, HOLD_MIN, DIFFERENCE }
+
+data class ImageOptions(
+    val palette: Int = 0,
+    val invert: Boolean = false,
+    val contrast: Contrast = Contrast.DETAIL,
+    val detail: Float = 0.5f,          // 0..1
+    val brightness: Float = 0f,        // -0.5..0.5
+    val gamma: Float = 1f,
+    val temporal: Int = 2,             // 0..3
+    val spatial: Boolean = true,
+    val destripe: Boolean = true,
+    val sharpen: Float = 0.2f,         // 0..1
+    val superRes: SuperRes = SuperRes.BICUBIC,
+    val factor: Int = 2,               // 2, 3 ou 4
+    val scaleMode: ScaleMode = ScaleMode.AUTO,
+    val manualLo: Float = 15f,
+    val manualHi: Float = 40f,
+    val aroundSpan: Float = 5f,        // ± em volta do centro
+    val bands: Int = 0,                // 0 = cores contínuas; senão, número de degraus
+    val minSpan: Float = 3f,
+    val clipPercent: Float = 0.5f,
+    val isoMode: IsoMode = IsoMode.OFF,
+    val isoStyle: IsoStyle = IsoStyle.PAINT,
+    val isoLo: Float = 25f,
+    val isoHi: Float = 35f,
+    val isoColor: Int = 0xff00e676.toInt(),
+    val isolateAreas: Boolean = false,
+    val liveMode: LiveMode = LiveMode.NORMAL,
+    val hotSpots: Boolean = false,
+    val hotSpotDelta: Float = 1.5f,
+    /** com escala fixa, máxima e mínima mostradas só consideram o que cabe nela */
+    val extremesInScale: Boolean = true,
+)
+
+class Output(
+    val width: Int,
+    val height: Int,
+    val pixels: IntArray,
+    /** Imagem medida (pixels reais do sensor), em °C ou, sem calibração, em valor bruto. */
+    val values: Plane,
+    val celsius: Boolean,
+    val difference: Boolean,
+    val frameStats: Stats,
+    val scaleLo: Float,
+    val scaleHi: Float,
+    /** Cores da barra de escala, do menor para o maior valor, igualmente espaçadas em valor. */
+    val legend: IntArray,
+    val histogram: IntArray,
+    val shapes: List<Pair<Shape, Stats>>,
+    val hotSpots: List<Anomaly>,
+    val note: String?,
+    val framesUsed: Int,
+    /** máxima e mínima a mostrar: as da imagem inteira ou, se [limited], só as de dentro da escala (null = nada dentro) */
+    val shownMax: Reading? = frameStats.max,
+    val shownMin: Reading? = frameStats.min,
+    val limited: Boolean = false,
+)
+
+private const val CURVE = 1024
+
+class Pipeline {
+    private val temporal = TemporalDenoiser()
+    private val multi = MultiFrame()
+    private val scaler = Scaler()
+    private var lockLo = Float.NaN
+    private var lockHi = Float.NaN
+    private var smoothLo = Float.NaN
+    private var smoothHi = Float.NaN
+    private var held: Plane? = null
+    private var reference: Plane? = null
+    private var lastMode = LiveMode.NORMAL
+    private var lastCelsius = false
+    private var table: FloatArray? = null
+    private var tableKey: Any? = null
+    private var lastMeta: FrameMeta? = null
+    private var lastFrame: ByteArray? = null
+    private var lastSmoothed: FloatArray? = null
+    var radiometry: Radiometry? = null
+        set(value) { field = value; tableKey = null; table = null; lastMeta = null }
+
+    fun reset() {
+        lastFrame = null; temporal.reset(); multi.reset(); held = null; reference = null
+        lockLo = Float.NaN; smoothLo = Float.NaN; tableKey = null; table = null; lastMeta = null
+    }
+
+    /** Reinicia o pico/mínimo e toma o próximo quadro como nova referência da diferença. */
+    fun restartHold() { held = null; reference = null }
+
+    private fun temperatureTable(meta: FrameMeta, env: Environment): Pair<FloatArray?, String?> {
+        val r = radiometry ?: return null to "Sem calibração: mostrando valores brutos"
+        // durante o obturador os metadados não servem; mantém os anteriores
+        val m = if (meta.busy) lastMeta ?: meta else meta.also { lastMeta = it }
+        val key = Triple(m.cavity, m.range * 16 + m.gain, env)
+        if (key != tableKey) {
+            try {
+                table = r.table(m, env, table ?: FloatArray(16384))
+                tableKey = key
+            } catch (e: Unsupported) {
+                table = null; tableKey = null
+                return null to "°C indisponível: ${e.message}"
+            }
+        }
+        val warning = if (m.range != 1 || m.gain != 0) "Faixa de medição não conferida: confira com um termômetro" else null
+        return table to warning
+    }
+
+    fun process(frame: ByteArray, o: ImageOptions, env: Environment, shapes: List<Shape>, still: Boolean = false): Output {
+        val raw = rawPixels(frame)
+        // congelado: reaproveita a média temporal do último quadro ao vivo
+        val smoothed = if (!still) temporal.apply(raw, o.temporal).also { lastFrame = frame; lastSmoothed = it.copyOf() }
+            else if (frame === lastFrame) lastSmoothed!!.copyOf()
+            else FloatArray(PIXELS) { raw[it].toFloat() }
+        val (lut, note) = temperatureTable(FrameMeta.fromFrame(frame), env)
+        val celsius = lut != null
+        if (celsius != lastCelsius) { lastCelsius = celsius; held = null; reference = null; smoothLo = Float.NaN; lockLo = Float.NaN; multi.reset() }
+
+        var sensor = Plane(SENSOR_W, SENSOR_H, smoothed)
+        if (o.destripe) removeStripes(sensor, 6f)
+        var values = if (lut == null) sensor else Plane(SENSOR_W, SENSOR_H, FloatArray(PIXELS) {
+            val v = sensor.v[it].coerceIn(0f, 16382f)
+            val i = v.toInt()
+            lut[i] + (lut[i + 1] - lut[i]) * (v - i)
+        })
+        // "um passo" da unidade: 1 contagem bruta, ou cerca de 0,025 °C
+        val unit = if (celsius) 0.025f else 1f
+
+        if (o.liveMode != lastMode) { lastMode = o.liveMode; held = null; reference = null; smoothLo = Float.NaN; lockLo = Float.NaN; multi.reset() }
+        when (o.liveMode) {
+            LiveMode.NORMAL -> {}
+            LiveMode.HOLD_MAX, LiveMode.HOLD_MIN -> {
+                val h = held
+                if (h == null) held = values.copy() else {
+                    for (i in h.v.indices)
+                        h.v[i] = if (o.liveMode == LiveMode.HOLD_MAX) max(h.v[i], values.v[i]) else min(h.v[i], values.v[i])
+                }
+                values = held!!.copy()
+            }
+            LiveMode.DIFFERENCE -> {
+                val ref = reference ?: values.copy().also { reference = it }
+                values = Plane(SENSOR_W, SENSOR_H, FloatArray(PIXELS) { values.v[it] - ref.v[it] })
+            }
+        }
+        val difference = o.liveMode == LiveMode.DIFFERENCE
+
+        val stats = Measure.whole(values)
+        val measured = shapes.mapNotNull { s -> Measure.of(values, s)?.let { s to it } }
+        val hot = if (o.hotSpots) findHotSpots(values, if (celsius) o.hotSpotDelta else o.hotSpotDelta / unit) else emptyList()
+        val areaMask = Measure.mask(shapes)
+
+        // ---- escala ----
+        val sample = if (o.scaleMode == ScaleMode.AREAS && areaMask != null)
+            values.v.filterIndexed { i, _ -> areaMask[i] }.toFloatArray() else values.v.copyOf()
+        sample.sort()
+        val cut = (sample.size * o.clipPercent / 100f).toInt().coerceIn(0, sample.size / 3)
+        var autoLo = sample[cut]
+        var autoHi = sample[sample.size - 1 - cut]
+        val minSpan = max(if (celsius) o.minSpan else o.minSpan / unit, unit)
+        if (autoHi - autoLo < minSpan) {
+            val mid = (autoHi + autoLo) / 2
+            autoLo = mid - minSpan / 2; autoHi = mid + minSpan / 2
+        }
+        if (smoothLo.isNaN() || still) { smoothLo = autoLo; smoothHi = autoHi }
+        else { smoothLo += (autoLo - smoothLo) * 0.18f; smoothHi += (autoHi - smoothHi) * 0.18f }
+        var lo = smoothLo
+        var hi = smoothHi
+        when (o.scaleMode) {
+            ScaleMode.LOCKED -> {
+                if (lockLo.isNaN()) { lockLo = lo; lockHi = hi }
+                lo = lockLo; hi = lockHi
+            }
+            ScaleMode.MANUAL -> if (celsius && !difference) { lo = min(o.manualLo, o.manualHi - 0.1f); hi = o.manualHi }
+            ScaleMode.AROUND -> {
+                var sum = 0f
+                for (y in -2..2) for (x in -2..2) sum += values.v[(SENSOR_H / 2 + y) * SENSOR_W + SENSOR_W / 2 + x]
+                val half = max(if (celsius) o.aroundSpan else o.aroundSpan / unit, unit)
+                lo = sum / 25f - half; hi = sum / 25f + half
+            }
+            else -> {}
+        }
+        if (o.scaleMode != ScaleMode.LOCKED) lockLo = Float.NaN
+        if (difference && o.scaleMode != ScaleMode.LOCKED) {
+            val m = max(abs(lo), abs(hi)); lo = -m; hi = m
+        }
+        val span = max(hi - lo, unit)
+        val limited = o.extremesInScale && !difference &&
+            (o.scaleMode == ScaleMode.LOCKED || o.scaleMode == ScaleMode.MANUAL || o.scaleMode == ScaleMode.AROUND)
+        val within = if (limited) Measure.within(values, lo, lo + span) else stats.max to stats.min
+
+        // ---- curva de contraste (valor -> 0..1) ----
+        val histogram = IntArray(64)
+        for (v in values.v) {
+            val i = ((v - lo) / span * 64f).toInt()
+            if (i in 0..63) histogram[i]++
+        }
+        val curve = FloatArray(CURVE + 1) { it / CURVE.toFloat() }
+        if (o.contrast != Contrast.LINEAR && !difference) {
+            val bins = IntArray(CURVE)
+            for (v in values.v) bins[((v - lo) / span * (CURVE - 1)).toInt().coerceIn(0, CURVE - 1)]++
+            // equalização com teto: regiões enormes (fundo) não roubam todas as cores
+            val plateau = max(4, PIXELS / CURVE * 3)
+            var total = 0L
+            for (i in bins.indices) { bins[i] = min(bins[i], plateau); total += bins[i] }
+            val strength = if (o.contrast == Contrast.EQUALIZE) 0.9f else 0.35f
+            var acc = 0L
+            for (i in 0..CURVE) {
+                val eq = acc.toFloat() / max(1L, total)
+                curve[i] = curve[i] * (1 - strength) + eq * strength
+                if (i < CURVE) acc += bins[i]
+            }
+        }
+
+        // ---- resolução ----
+        val multiFrame = o.superRes == SuperRes.MULTIFRAME && !still && o.liveMode == LiveMode.NORMAL
+        val factor = if (o.superRes == SuperRes.OFF) 1 else o.factor.coerceIn(2, 4)
+        val resampler = when (o.superRes) {
+            SuperRes.OFF -> Resampler.NEAREST
+            SuperRes.LANCZOS -> Resampler.LANCZOS
+            else -> Resampler.BICUBIC
+        }
+        var shown = if (o.spatial && !multiFrame) smoothFlat(values, unit * 5f) else values
+        val fine: Plane = if (multiFrame) smoothFlat(multi.process(values, unit * 4f), unit * 3f) else { multi.reset(); shown }
+        if (multiFrame) shown = fine
+
+        // ---- contraste, com realce de detalhe se pedido ----
+        val base = when {
+            o.contrast != Contrast.DETAIL -> null
+            // a base é lisa: calculada nos pixels reais e ampliada, custa bem menos
+            multiFrame -> scaler.resize(guidedBase(values, 3, (unit * 24f).pow(2)), shown.w, shown.h, Resampler.BILINEAR)
+            else -> guidedBase(shown, 3, (unit * 24f).pow(2))
+        }
+        fun mapped(v: Float): Float {
+            val t = ((v - lo) / span).coerceIn(0f, 1f) * CURVE
+            val i = t.toInt().coerceAtMost(CURVE - 1)
+            return curve[i] + (curve[i + 1] - curve[i]) * (t - i)
+        }
+        val tone = Plane(shown.w, shown.h)
+        if (base == null) for (i in tone.v.indices) tone.v[i] = mapped(shown.v[i])
+        else {
+            val gain = o.detail * 3.5f
+            val limit = unit * 80f
+            val noise = (unit * 5f).pow(2)
+            for (i in tone.v.indices) {
+                val d = shown.v[i] - base.v[i]
+                // só amplifica o que está acima do ruído, e com limite para não criar halos nas bordas fortes
+                val boosted = d * gain * (d * d / (d * d + noise))
+                tone.v[i] = mapped(shown.v[i]) + boosted / (1f + abs(boosted) / limit) / span
+            }
+        }
+        val width = SENSOR_W * factor
+        val height = SENSOR_H * factor
+        val large = scaler.resize(tone, width, height, resampler)
+        if (o.sharpen > 0f && factor > 1) sharpen(large, o.sharpen * (if (multiFrame) 0.7f else 1.1f), if (factor > 2) 2 else 1)
+
+        // ---- cores, isotermas e isolamento de áreas ----
+        val palette = PALETTES[o.palette.coerceIn(PALETTES.indices)]
+        val gammaTable = FloatArray(1024) { ((it / 1023f).pow(1f / o.gamma.coerceIn(0.3f, 3f)) + o.brightness).coerceIn(0f, 1f) }
+        val iso = o.isoMode != IsoMode.OFF
+        val isolate = o.isolateAreas && areaMask != null
+        val fineValues = if (iso) scaler.resize(if (multiFrame) fine else values, width, height,
+            if (factor > 1) Resampler.BILINEAR else Resampler.NEAREST) else null
+        val isoLo = min(o.isoLo, o.isoHi)
+        val isoHi = max(o.isoLo, o.isoHi)
+        val bands = o.bands
+        fun step(g: Float) = if (bands < 2) g else (min((g * bands).toInt(), bands - 1)) / (bands - 1f)
+        val pixels = IntArray(width * height)
+        Parallel.ranges(height) { from, to -> for (y in from until to) {
+            val row = y * width
+            val sy = (y / factor) * SENSOR_W
+            for (x in 0 until width) {
+                val i = row + x
+                val g = gammaTable[(large.v[i] * 1023f).toInt().coerceIn(0, 1023)]
+                var color = palette.color(step(g), o.invert)
+                if (fineValues != null) {
+                    val v = fineValues.v[i]
+                    val match = when (o.isoMode) {
+                        IsoMode.ABOVE -> v >= o.isoLo
+                        IsoMode.BELOW -> v <= o.isoLo
+                        IsoMode.BETWEEN -> v in isoLo..isoHi
+                        IsoMode.OUTSIDE -> v < isoLo || v > isoHi
+                        IsoMode.OFF -> true
+                    }
+                    when (o.isoStyle) {
+                        IsoStyle.PAINT -> color = if (match) shade(o.isoColor, 0.45f + g * 0.55f) else gray(g)
+                        IsoStyle.ONLY -> if (!match) color = gray(g * 0.45f)
+                        IsoStyle.HIDE -> if (!match) color = 0xff000000.toInt()
+                    }
+                }
+                if (isolate && !areaMask!![sy + x / factor]) color = gray(g * 0.3f)
+                pixels[i] = color
+            }
+        } }
+
+        // ---- barra de escala: inverte a curva para os rótulos continuarem lineares em valor ----
+        val legend = IntArray(256) { palette.color(step(gammaTable[(mapped(lo + span * it / 255f) * 1023f).toInt().coerceIn(0, 1023)]), o.invert) }
+
+        return Output(
+            width, height, pixels, values, celsius, difference, stats, lo, lo + span, legend, histogram,
+            measured, hot, note, if (multiFrame) multi.used + 1 else 1, within.first, within.second, limited,
+        )
+    }
+
+    private fun gray(g: Float): Int {
+        val c = (g * 255f).toInt().coerceIn(0, 255)
+        return (0xff shl 24) or (c shl 16) or (c shl 8) or c
+    }
+
+    private fun shade(color: Int, k: Float): Int {
+        val r = (((color shr 16) and 0xff) * k).toInt().coerceIn(0, 255)
+        val g = (((color shr 8) and 0xff) * k).toInt().coerceIn(0, 255)
+        val b = ((color and 0xff) * k).toInt().coerceIn(0, 255)
+        return (0xff shl 24) or (r shl 16) or (g shl 8) or b
+    }
+}

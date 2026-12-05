@@ -1,0 +1,206 @@
+package dev.thermocam.app.ui
+
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.thermocam.app.*
+import java.text.SimpleDateFormat
+import java.util.Locale
+
+@Composable
+fun Page(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    BackHandler(onBack = onBack)
+    Surface(Modifier.fillMaxSize(), color = Ink) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Voltar") }
+                Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            }
+            content()
+        }
+    }
+}
+
+private val MATERIALS = listOf(
+    "Pele humana" to 0.98, "Fita isolante preta" to 0.95, "Pintura fosca" to 0.95, "Plástico / borracha" to 0.94,
+    "Água" to 0.96, "Tijolo" to 0.93, "Concreto" to 0.92, "Vidro" to 0.92, "Papel" to 0.93, "Placa de circuito" to 0.91,
+    "Madeira" to 0.90, "Alumínio anodizado" to 0.77, "Metal oxidado" to 0.70,
+    "Aço inox" to 0.30, "Alumínio polido" to 0.05,
+)
+
+@Composable
+private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(Panel).padding(14.dp)) {
+        Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Accent)
+        content()
+    }
+}
+
+@Composable
+fun SettingsPage(engine: Engine, openCalibration: () -> Unit, onBack: () -> Unit) = Page("Ajustes", onBack) {
+    val s = engine.settings
+    val env = engine.activeEnvironment
+    val out = engine.scene?.out
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
+        Group("Material (emissividade)") {
+            Hint("Quanto a superfície emite calor, de 0 a 1. É o ajuste que mais muda a leitura. Na dúvida, use 0,95. " +
+                "Metais brilhantes enganam muito: cole um pedaço de fita isolante preta e meça em cima dela com 0,95.")
+            Chips(MATERIALS, MATERIALS.firstOrNull { kotlin.math.abs(it.second - env.emissivity) < 0.001 }, { "${it?.first} %.2f".format(it?.second) }) { m ->
+                engine.env { it.copy(emissivity = m!!.second) }
+            }
+            Knob("Emissividade", env.emissivity.toFloat(), 0.05f..1f, "%.2f".format(env.emissivity)) { v -> engine.env { it.copy(emissivity = Math.round(v * 100) / 100.0) } }
+        }
+        Group("Ambiente") {
+            Knob("Distância até o alvo", env.distanceM.toFloat(), 0.2f..20f, "%.1f m".format(env.distanceM),
+                "Corrige a atmosfera. Use a distância aproximada; abaixo de 3 m faz pouca diferença.") { v -> engine.env { it.copy(distanceM = Math.round(v * 10) / 10.0) } }
+            Knob("Temperatura refletida", env.reflectedC.toFloat(), -20f..80f, "%.0f °C".format(env.reflectedC),
+                "A temperatura do que está em volta e se reflete no alvo. Em ambiente interno, use a temperatura do cômodo. Importa muito com emissividade baixa.") { v -> engine.env { it.copy(reflectedC = Math.round(v).toDouble()) } }
+            Toggle("Temperatura do ar automática", env.ambientC == null,
+                "Usa a temperatura interna da câmera menos 1 °C.") { auto -> engine.env { it.copy(ambientC = if (auto) null else 25.0) } }
+            env.ambientC?.let { a -> Knob("Temperatura do ar", a.toFloat(), -20f..60f, "%.0f °C".format(a)) { v -> engine.env { it.copy(ambientC = Math.round(v).toDouble()) } } }
+            Knob("Umidade do ar", env.humidity.toFloat(), 0f..100f, "${env.humidity}%", "60% serve na maioria dos casos.") { v -> engine.env { it.copy(humidity = Math.round(v)) } }
+        }
+        Group("Ajuste fino com termômetro") {
+            Text("Correção atual: × %.4f  %+.2f °C".format(env.gain, env.offsetC), fontSize = 13.sp)
+            OutlinedButton(openCalibration) { Text("Abrir assistente de calibração") }
+        }
+        Group("Alarmes") {
+            Toggle("Avisar acima de um limite", s.alarmHigh, "Bom para quadros elétricos (60 °C) ou comida e forno.") { engine.update(s.copy(alarmHigh = it)) }
+            if (s.alarmHigh) TempControl("Máxima", s.alarmHighC, s.unit, 0f..180f) { engine.update(engine.settings.copy(alarmHighC = it)) }
+            Toggle("Avisar abaixo de um limite", s.alarmLow, "Bom para geladeiras, freezers e risco de condensação.") { engine.update(s.copy(alarmLow = it)) }
+            if (s.alarmLow) TempControl("Mínima", s.alarmLowC, s.unit, -40f..40f) { engine.update(engine.settings.copy(alarmLowC = it)) }
+            Toggle("Avisar diferença entre as duas primeiras marcações", s.alarmDelta, "Compara a primeira e a segunda marcação, em qualquer sentido. Ex.: um disjuntor e o vizinho.") { engine.update(s.copy(alarmDelta = it)) }
+            if (s.alarmDelta) Knob("Diferença que avisa", s.alarmDeltaC, 1f..60f, formatValue(s.alarmDeltaC, true, true, s.unit).removePrefix("+")) { engine.update(engine.settings.copy(alarmDeltaC = Math.round(it).toFloat())) }
+            Hint("Cada marcação também pode ter o próprio alarme: toque no sino dela na aba Medir.")
+            Explained("Quando um alarme disparar", "Vale uma vez a cada disparo, com pelo menos 30 s entre um e outro. O app precisa estar aberto e ao vivo.") {}
+            Chips(AlarmAction.entries, s.alarmAction, { it.label }) { engine.update(s.copy(alarmAction = it)) }
+            if (s.alarmAction == AlarmAction.VIDEO) Knob("Duração do vídeo do alarme", s.alarmVideoSeconds.toFloat(), 5f..120f, "${s.alarmVideoSeconds} s") { engine.update(engine.settings.copy(alarmVideoSeconds = Math.round(it))) }
+            Toggle("Som", s.alarmSound) { engine.update(s.copy(alarmSound = it)) }
+            Toggle("Vibração", s.alarmVibrate) { engine.update(s.copy(alarmVibrate = it)) }
+        }
+        Group("Exibição e arquivos") {
+            Chips(TempUnit.entries, s.unit, { it.symbol }) { engine.update(s.copy(unit = it)) }
+            Explained("Posição da escala de cores", "Vale para a tela, as fotos e os vídeos. Na lateral sobra mais altura para a imagem.") {}
+            Chips(ScalePosition.entries, s.scalePosition, { it.label }) { engine.update(s.copy(scalePosition = it)) }
+            Toggle("Marcar o ponto mais quente", s.showHot) { engine.update(s.copy(showHot = it)) }
+            Toggle("Marcar o ponto mais frio", s.showCold) { engine.update(s.copy(showCold = it)) }
+            Toggle("Marcar o centro", s.showCenter) { engine.update(s.copy(showCenter = it)) }
+            Toggle("Foto pelo botão de volume", s.volumeShutter, "Na tela principal, qualquer botão de volume tira a foto.") { engine.update(s.copy(volumeShutter = it)) }
+            Toggle("Copiar fotos para a galeria", s.saveToGallery, "A biblioteca do app sempre guarda os dados brutos, para reanalisar depois.") { engine.update(s.copy(saveToGallery = it)) }
+            Knob("Intervalo da foto automática", s.timelapseSeconds.toFloat(), 2f..120f, "${s.timelapseSeconds} s") { engine.update(s.copy(timelapseSeconds = Math.round(it))) }
+        }
+        Group("Calibração e privacidade") {
+            Text("Câmera conectada: ${engine.cameraSerial ?: "nenhuma"}", fontSize = 13.sp)
+            Text("Calibração em uso: ${engine.calibrationSerial ?: "nenhuma (valores brutos)"}", fontSize = 13.sp)
+            Hint("Cada câmera tem a sua calibração de fábrica. O app já traz a da sua (EA6311888); outra unidade mostraria só valores brutos.")
+            Hint("Este app não tem permissão de internet: nada sai do celular. Não usa bibliotecas do fabricante e não grava nada na câmera.")
+        }
+        var resetting by remember { mutableStateOf(false) }
+        OutlinedButton({ resetting = true }, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Restaurar ajustes padrão") }
+        if (resetting) AlertDialog(onDismissRequest = { resetting = false }, title = { Text("Restaurar tudo?") },
+            text = { Text("Volta imagem, exibição e alarmes ao padrão e apaga as marcações. Material, ambiente, correção com termômetro, capturas, calibração, rotação e alinhamento da fusão são mantidos.") },
+            confirmButton = { TextButton({
+                engine.update(Settings(env = engine.settings.env, rotation = s.rotation, mirror = s.mirror, alignment = s.alignment, frontCamera = s.frontCamera))
+                engine.changeShapes(emptyList()); resetting = false
+            }) { Text("Restaurar") } },
+            dismissButton = { TextButton({ resetting = false }) { Text("Cancelar") } })
+        Spacer(Modifier.height(30.dp))
+    }
+}
+
+@Composable
+fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (Capture) -> Unit, onBack: () -> Unit) = Page("Biblioteca", onBack) {
+    val context = LocalContext.current
+    var items by remember { mutableStateOf(engine.library.list()) }
+    var removing by remember { mutableStateOf<Capture?>(null) }
+    var editing by remember { mutableStateOf<Capture?>(null) }
+    var showing by remember { mutableStateOf<Capture?>(null) }
+    var picking by remember { mutableStateOf(false) }
+    var first by remember { mutableStateOf<Capture?>(null) }
+    editing?.let { c ->
+        NoteDialog(c.title, c.info.optString("note"), { editing = null }) { title, note ->
+            engine.library.annotate(c, title, note); items = engine.library.list()
+        }
+    }
+    if (items.size >= 2) Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedButton({ picking = !picking; first = null }) { Text(if (picking) "Cancelar comparação" else "Antes e depois") }
+        if (picking) Text(if (first == null) "Toque na primeira" else "Toque na segunda", fontSize = 12.sp, color = Accent)
+    }
+    if (items.isEmpty()) Hint("As capturas aparecem aqui. Elas guardam os dados brutos: dá para abrir depois, medir outros pontos, trocar paleta e emissividade.", Modifier.padding(20.dp))
+    LazyVerticalGrid(GridCells.Adaptive(160.dp), contentPadding = PaddingValues(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        items(items, key = { it.id }) { c ->
+            val image = remember(c.id) { BitmapFactory.decodeFile(c.thumbnail.path)?.asImageBitmap() }
+            Column(Modifier.clip(RoundedCornerShape(14.dp)).background(if (first?.id == c.id) Card else Panel).clickable {
+                if (!picking) { if (c.kind == "pano") panorama(c) else { engine.open(c); onBack() } } else if (c.kind.isEmpty()) {
+                    val a = first
+                    if (a == null) first = c else if (a.id != c.id) { picking = false; first = null; if (a.time <= c.time) compare(a, c) else compare(c, a) }
+                }
+            }) {
+                if (image != null) Image(image, c.id, Modifier.fillMaxWidth().aspectRatio(0.8f), contentScale = ContentScale.Crop)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(start = 10.dp, top = 4.dp, bottom = 4.dp)) {
+                        if (c.title.isNotEmpty()) Text(c.title, fontSize = 13.sp, maxLines = 1)
+                        Text(SimpleDateFormat("dd/MM HH:mm", Locale.ROOT).format(java.util.Date(c.time)), fontSize = 12.sp)
+                        if (c.kind == "video") Text("▶ vídeo %d:%02d".format(c.info.optInt("seconds") / 60, c.info.optInt("seconds") % 60), fontSize = 11.sp, color = Accent)
+                        if (c.kind == "pano") Text("panorama", fontSize = 11.sp, color = Accent)
+                        if (c.info.optBoolean("celsius")) Text("máx %.1f °C".format(c.info.optDouble("max")), fontSize = 11.sp, color = Muted)
+                    }
+                    var menu by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "Opções", tint = Muted) }
+                        DropdownMenu(menu, { menu = false }) {
+                            @Composable fun item(label: String, action: () -> Unit) = DropdownMenuItem({ Text(label) }, { menu = false; action() })
+                            item("Nome e anotação") { editing = c }
+                            if (c.kind.isEmpty()) item("Relatório PDF") { engine.reportCapture(c) }
+                            if (c.photoFile.exists()) item("Ver foto comum") { showing = c }
+                            val uri = c.info.optString("uri")
+                            if (uri.isNotEmpty()) item("Compartilhar imagem") {
+                                val send = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, Uri.parse(uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                context.startActivity(Intent.createChooser(send, "Compartilhar"))
+                            }
+                            item("Apagar") { removing = c }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    showing?.let { c ->
+        val photo = remember(c.id) { BitmapFactory.decodeFile(c.photoFile.path)?.asImageBitmap() }
+        AlertDialog(onDismissRequest = { showing = null }, title = { Text("Foto comum") },
+            text = { if (photo != null) Image(photo, null, Modifier.fillMaxWidth(), contentScale = ContentScale.Fit) },
+            confirmButton = { TextButton({ showing = null }) { Text("Fechar") } })
+    }
+    removing?.let { c ->
+        AlertDialog(onDismissRequest = { removing = null }, title = { Text("Apagar captura?") },
+            text = { Text("Os dados brutos são apagados. As cópias na galeria, se houver, continuam lá.") },
+            confirmButton = { TextButton({ engine.library.delete(c); items = engine.library.list(); removing = null }) { Text("Apagar") } },
+            dismissButton = { TextButton({ removing = null }) { Text("Cancelar") } })
+    }
+}

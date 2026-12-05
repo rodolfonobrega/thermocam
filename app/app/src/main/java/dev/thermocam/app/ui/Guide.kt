@@ -1,0 +1,299 @@
+package dev.thermocam.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.thermocam.app.core.PALETTES
+
+private class Topic(val group: String, val title: String, val body: String)
+
+private val TOPICS = listOf(
+    Topic("Começo", "Primeiros passos", """
+Plugue a câmera no celular e aceite as permissões (câmera e USB). A imagem aparece sozinha.
+
+Nos primeiros 5 minutos a câmera ainda está esquentando e a leitura varia mais.
+
+De vez em quando a imagem congela por um instante com um estalo: é o obturador interno recalibrando. É normal.
+
+O Android pede a permissão de "câmera" porque a térmica USB é um dispositivo de vídeo."""),
+    Topic("Começo", "A tela principal", """
+No alto: o ponto verde indica ao vivo, azul congelado, laranja revendo uma captura. Ao lado ficam Biblioteca, Ajuda (?) e Ajustes.
+
+Cartões MÁXIMA, CENTRO e MÍNIMA: leituras da cena inteira.
+
+Na imagem: a mira vermelha é o ponto mais quente, a azul o mais frio, a branca o centro.
+
+Barra de escala: mostra qual cor é qual temperatura; as barrinhas mostram quanto da cena está em cada temperatura. Toque em "escala automática" (ou "auto") para travar.
+
+Botões: Congelar (pausa) para a imagem (juntando 4 quadros, com menos ruído); o círculo branco tira a foto; a câmera de vídeo grava (sem som).
+
+Embaixo, as seis abas. Toque de novo na aba aberta para fechá-la."""),
+    Topic("Começo", "Gestos", """
+Dois dedos: zoom e arrastar. Toque duplo: volta ao tamanho normal.
+
+Com a ferramenta Mover: arraste uma marcação para movê-la; segure o dedo sobre ela para apagar.
+
+No modo Cortina da fusão: arraste sobre a imagem para mover a divisória."""),
+
+    Topic("As abas", "Aba Imagem", """
+Paleta: as cores usadas. Veja a lista em "Paletas de cores".
+
+Inverter cores: troca o lado quente com o frio.
+
+Cores em degraus: poucas faixas de cor no lugar do degradê.
+
+Super resolução: amplia a imagem de 256×192. Veja o tópico próprio.
+
+Contraste: Linear é fiel, para comparar e documentar. Equalizado revela diferenças pequenas. Realce de detalhe reforça contornos e é o melhor para enxergar.
+
+Força do realce: 30 a 60%. Nitidez: 20 a 40%. Brilho e Gama: ajuste a gosto (gama acima de 1 clareia o que é frio).
+
+Redução no tempo: "média" serve para quase tudo; "forte" para cena parada; "leve" ou desligada para movimento.
+
+Alisar áreas uniformes tira granulado. Remover listras corrige linhas do sensor. Suavizar na tela desligado mostra os pixels em blocos.
+
+Nada disso muda as temperaturas medidas."""),
+    Topic("As abas", "Aba Escala", """
+A escala diz de que temperatura a que temperatura vão as cores.
+
+Posição: embaixo, à esquerda ou à direita.
+
+Automática: acompanha a cena. Para procurar coisas.
+Travada: congela os limites atuais; a mesma cor passa a significar a mesma temperatura. Para comparar.
+Manual: você escolhe mínimo e máximo (toque no número para digitar).
+Pelas áreas: usa só o que está dentro das áreas desenhadas.
+Em volta do centro: o alvo no centro, com uma folga acima e abaixo.
+
+Faixas prontas: um toque aplica uma escala manual comum (corpo, casa, geladeira, eletrônica, motor...).
+
+Com escala travada, manual ou em volta do centro, "Máxima e mínima mostradas" escolhe: só dentro da escala (as miras e os cartões, que passam a dizer "na escala", ignoram o que passa dos limites e, quando algo passa bem do limite, também o contorno borrado em volta) ou da imagem inteira. Um traço (—) significa que nada cabe na escala. Alarmes, gráfico e captura de recordes continuam olhando a imagem inteira.
+
+Abertura mínima: evita que uma parede uniforme vire ruído colorido (2 a 4 °C).
+Ignorar extremos: pontinhos muito quentes ou frios não comandam a escala (0,5%)."""),
+    Topic("As abas", "Aba Faixa", """
+Também chamada de isoterma: destaca só as temperaturas que interessam.
+
+Acima de, Abaixo de, Entre, Fora de: escolha o tipo e ajuste os limites. "Sugerir pela cena atual" dá um ponto de partida.
+
+Pintar de uma cor: a faixa fica colorida e o resto cinza.
+Cores só na faixa: o resto fica cinza escuro.
+Apagar o resto: o resto fica preto.
+
+Exemplos: acima de 60 °C num quadro elétrico; abaixo do ponto de orvalho para achar condensação; entre 30 e 38 °C para pessoas e animais.
+
+"Foto quando a faixa aparecer (uma vez)": ao vivo, tira uma única foto quando uma mancha de pelo menos 3×3 pixels entrar na faixa e ficar por 1 segundo, e desliga sozinho. Para avisos repetidos, use os alarmes.
+
+No fim da aba fica "Condensação e mofo"; veja o tópico próprio."""),
+    Topic("As abas", "Aba Medir", """
+Escolha uma ferramenta e toque ou arraste na imagem.
+
+Ponto: temperatura de um pixel.
+Retângulo, Elipse, Livre: máxima, mínima, média e diferença dentro da área.
+Linha: máxima e um gráfico do perfil ao longo dela.
+
+Com duas marcações, aparece a diferença entre elas.
+
+Toque no nome (✎) para renomear, por exemplo "disjuntor 3". O sino define um alarme só daquela marcação. Ao vivo, depois de alguns segundos, aparece a variação em °C por minuto e, se houver limite e ela estiver indo na direção dele, em quanto tempo deve chegar.
+
+Analisar só as áreas desenhadas: apaga o resto e usa todas as cores dentro delas.
+
+Marcar anomalias pequenas: procura manchas mais quentes que o entorno. Δ mínimo de 0,8 a 1,5 °C para procurar aparelhos; 5 °C ou mais em elétrica."""),
+    Topic("As abas", "Aba Fusão", """
+O que é: junta a imagem térmica com a da câmera comum do celular. A térmica enxerga calor, não tinta: letras de um teclado frio são invisíveis para ela. A câmera comum mostra essas formas.
+
+Detalhes: contornos finos da câmera comum por cima das cores térmicas.
+Contornos: só as bordas, em branco.
+Mistura: as duas imagens sobrepostas.
+Cortina: térmica de um lado, foto do outro.
+
+Alinhar automaticamente: as duas lentes ficam em lugares diferentes e têm zoom diferente, então de início as imagens não caem uma em cima da outra. O botão compara os contornos das duas e procura sozinho o giro, o zoom e o deslocamento que fazem eles coincidirem.
+
+Como usar: aponte para algo que aparece nas duas (monitor ligado, caneca quente, sua mão), na distância em que vai usar, com luz, segure firme e toque no botão. Se não ficar bom, ajuste Zoom, Horizontal do sensor, Vertical do sensor, ou use Girar foto e Espelhar foto.
+
+Limites: precisa de luz; como as lentes ficam em lugares diferentes, o encaixe vale para uma distância. Ligue "Usar a câmera frontal" se a térmica apontar para o mesmo lado da selfie."""),
+    Topic("As abas", "Aba Mais", """
+Modos prontos: configurações para Geral, Elétrica, Casa e umidade, Procurar aparelhos, Eletrônica e Noite. Alguns mudam também emissividade, distância e alarme.
+
+Meus modos: "+ Salvar atual" guarda a sua combinação de imagem, escala, faixa, material e alarmes com um nome. Toque para aplicar; o ✕ apaga.
+
+Imagem no tempo: Reter máximas ou mínimas guarda o extremo de cada pixel; Diferença mostra o que mudou desde a referência. Mantenha a câmera parada. "Recomeçar" toma uma nova referência.
+
+Orientação: gira ou espelha, conforme o lado em que você encaixa a câmera.
+
+Temperatura ao longo do tempo: gráfico de máxima, mínima, centro e marcações. Exportar planilha salva em Download/ThermoCam.
+
+Mais abaixo: descobrir a emissividade, assistente de calibração, vídeo radiométrico e panorama (cada um tem um tópico).
+
+Ferramentas: relatório PDF; guardar também a foto comum; som que acompanha a temperatura (o apito fica mais agudo quando o centro está mais quente); foto automática a cada intervalo, definido em Ajustes; exportar todas as temperaturas, uma planilha com os 256×192 valores."""),
+
+    Topic("Medir direito", "Emissividade (o 0,95)", """
+É quanto a superfície emite calor, de 0 a 1. Fica em Ajustes > Material, onde há materiais prontos e um controle fino. É o ajuste que mais muda a leitura.
+
+Pele 0,98 · fita isolante preta e pintura fosca 0,95 · água 0,96 · plástico e borracha 0,94 · tijolo e papel 0,93 · concreto e vidro 0,92 · placa de circuito 0,91 · madeira 0,90 · alumínio anodizado 0,77 · metal oxidado 0,70 · aço inox 0,30 · alumínio polido 0,05.
+
+Na dúvida use 0,95. São valores aproximados: acabamento e sujeira mudam o resultado.
+
+Metal brilhante engana muito. Cole um pedaço de fita isolante preta, espere esquentar junto e meça em cima dela com 0,95.
+
+Vidro, tela de computador e plástico emitem bem (0,92 a 0,94), mas por serem lisos também refletem um pouco o que está em volta: meça de frente, sem se ver "refletido"."""),
+    Topic("Medir direito", "Descobrir a emissividade", """
+Para um material que não está na lista.
+
+1. Cole fita isolante preta nele e espere os dois ficarem na mesma temperatura. O ideal é a peça estar pelo menos 15 °C mais quente ou mais fria que o ambiente.
+2. Na aba Medir, marque primeiro a fita e depois o material ao lado.
+3. Na aba Mais, veja a emissividade estimada e toque em Usar.
+
+A conta usa a temperatura refletida informada em Ajustes. O resultado é uma estimativa. Metal muito polido continua difícil."""),
+    Topic("Medir direito", "Os outros ajustes", """
+Distância até o alvo: corrige o que o ar absorve. Aproximada basta; abaixo de 3 m quase não muda.
+
+Temperatura refletida: a temperatura do que está em volta e se reflete no alvo. Dentro de casa, use a do cômodo. Importa muito com emissividade baixa.
+
+Temperatura do ar: deixe automática.
+
+Umidade: 60% serve quase sempre."""),
+    Topic("Medir direito", "Cálculo automático", """
+O cálculo da temperatura se atualiza sozinho: a cada quadro a câmera informa a própria temperatura interna, e a tabela de conversão é refeita quando ela muda. Mudanças de material, distância e ambiente valem na hora, inclusive em capturas abertas depois.
+
+O que não é automático: a emissividade (o app não sabe de que material é o alvo), a temperatura refletida e a distância. Essas você informa.
+
+O app não se atualiza pela internet: ele não tem essa permissão."""),
+    Topic("Medir direito", "Calibrar com termômetro", """
+O que é: uma correção para aproximar a leitura de um termômetro de confiança. É opcional.
+
+Abra em Mais > Abrir assistente de calibração (ou em Ajustes). A imagem fica na tela o tempo todo, com um quadrado verde marcando onde a medida é feita.
+
+1. Deixe a câmera ligada uns 5 minutos.
+2. Escolha a referência: Água ou Fita isolante preta (o app usa a emissividade certa enquanto a tela está aberta).
+3. Encha o quadrado verde com a referência. O melhor é um copo com água e gelo, bem mexido (0 °C).
+4. Espere "Estável ✓" e toque em Capturar leitura. O número fica guardado, então pode largar a câmera.
+5. Digite o valor do termômetro e toque em Aplicar ponto 1. Isso corrige o deslocamento.
+6. Opcional: repita com algo pelo menos 10 °C diferente, como água morna a 50 °C (ponto 2). Isso corrige também a inclinação.
+
+Zerar correção desfaz. Faça só com um termômetro melhor que a câmera; uma referência ruim piora a leitura."""),
+    Topic("Medir direito", "Precisão e o que engana", """
+A precisão desta classe de sensor é de cerca de ±2 °C. Diferenças entre dois pontos da mesma cena são bem mais confiáveis que o valor absoluto. Não serve para diagnóstico médico.
+
+O alvo precisa cobrir pelo menos 3×3 pixels do sensor: chegue perto. Meça de frente.
+
+Metal polido e espelho quase só refletem: o que aparece é o calor de outras coisas, inclusive o seu. Vidro e telas emitem bem, mas refletem um pouco, e a térmica não vê através deles. Sol direto cria falsos pontos quentes. Parede úmida aparece mais fria por causa da evaporação."""),
+
+    Topic("Usos", "Elétrica", """
+Use o modo Elétrica. Compare peças iguais sob a mesma carga: um disjuntor 10 °C acima do vizinho merece atenção; 30 °C ou mais é urgente. Não toque em nada energizado e chame um profissional."""),
+    Topic("Usos", "Infiltração e isolamento", """
+Use o modo Casa e umidade. Funciona melhor com diferença de temperatura entre dentro e fora. Manchas frias irregulares podem ser umidade; faixas retas costumam ser vigas ou falhas de isolamento. Confirme com um medidor de umidade."""),
+    Topic("Usos", "Condensação e mofo", """
+No fim da aba Faixa, informe a temperatura do ar e a umidade do cômodo, lidas num termômetro com medidor de umidade.
+
+O app calcula abaixo de que temperatura uma superfície junta água (ponto de orvalho) e abaixo de qual há risco de mofo (umidade na superfície acima de 80%).
+
+"Pintar condensação" ou "Pintar mofo" colore o que está abaixo do limite. O mofo precisa dessa condição por muitas horas; uma pintura isolada é um alerta, não um diagnóstico. "Esquecer o ar do cômodo" apaga os valores."""),
+    Topic("Usos", "Rastreadores e câmeras escondidas", """
+Use Procurar aparelhos num ambiente estável, longe do sol, e varra devagar. No carro, deixe-o desligado por algumas horas antes.
+
+Limites: um rastreador a bateria que dorme quase todo o tempo praticamente não esquenta, e a térmica não enxerga através de lataria ou paredes. Achar nada não prova que não há nada. Se estiver com receio pela sua segurança, procure a polícia."""),
+    Topic("Usos", "Teclas, textos e rastros de calor", """
+Para ver letras e botões, use Fusão > Detalhes.
+
+Depois de digitar, os dedos deixam calor nas teclas por alguns segundos. A aba Mais > Diferença mostra bem isso."""),
+
+    Topic("Referência", "Paletas de cores", PALETTES.joinToString("\n\n") { "${it.name}: ${it.hint}" }),
+    Topic("Referência", "Super resolução", """
+O sensor tem 256×192 pixels.
+
+Desligada: os pixels reais.
+Suave e Nítida: só interpolam; não criam detalhe.
+Vários quadros: combina quadros deslocados pelo tremor da mão e recupera algum detalhe real em cenas paradas. Gasta mais bateria e pode ficar mais granulada.
+
+2x, 3x e 4x definem o tamanho (512×384 a 1024×768). Nenhuma opção melhora a precisão da temperatura: os números vêm sempre dos pixels reais."""),
+    Topic("Referência", "Fotos, vídeos e biblioteca", """
+Fotos vão para a Biblioteca e, se quiser, para a galeria (Pictures/ThermoCam). Os botões de volume também fotografam (dá para desligar em Ajustes). Vídeos MP4 ficam em Movies/ThermoCam. Planilhas e relatórios em Download/ThermoCam.
+
+A Biblioteca guarda os dados brutos: abra uma captura para medir outros pontos, trocar paleta, escala ou emissividade. Feche pelo botão "fechar captura".
+
+No menu ⋮ de cada captura: Nome e anotação, Relatório PDF, Ver foto comum, Compartilhar imagem e Apagar. As opções dependem do tipo de captura.
+
+Foto comum junto: ligue em Mais > Guardar também a foto comum. A câmera do celular fica ligada enquanto a opção estiver ativa."""),
+    Topic("Referência", "Atalhos na tela da câmera", """
+Abaixo da imagem: "＋ Ponto" liga o modo de medir (toque na imagem para criar um ponto, toque num ponto para removê-lo; toque de novo no botão para sair). "▭ Área" mede um retângulo arrastado. "Miras" escolhe quais marcas automáticas aparecem: mais quente, mais frio e centro. "Apagar" aparece quando há marcações. Os atalhos somem enquanto uma aba está aberta.
+
+Na barra da escala: arraste o dedo sobre um trecho para usar só aquela faixa de temperaturas; toque na barra para o ajuste fino; toque no número de um dos lados para digitar o valor. Toque no nome da escala para voltar à automática (ou, estando na automática, para travar).
+
+Medir numa foto já tirada: abra a Biblioteca, toque na foto e use "＋ Ponto". A foto guarda as temperaturas de todos os pixels. Os pontos novos valem enquanto ela está aberta; o botão de foto salva uma cópia com eles. A imagem que está na galeria do celular é só uma figura e não permite medir."""),
+    Topic("Referência", "Captura automática", """
+Recordes (aba Mais): escolha Nova máxima, Nova mínima ou as duas e toque em Começar. Sai uma foto de partida e depois uma a cada vez que o recorde for superado pela variação mínima escolhida. A leitura precisa se manter por 1 segundo, há 5 segundos no mínimo entre fotos e o limite é de 50. Mudar emissividade ou distância recomeça a contagem. Cada foto vai para a Biblioteca com o valor no nome. Para parar, toque no aviso sobre a imagem.
+
+Faixa (aba Faixa): uma foto, uma vez, quando a temperatura escolhida aparecer.
+
+As duas só funcionam com o app aberto e ao vivo, e começam desligadas quando você abre o app."""),
+    Topic("Referência", "Relatório PDF", """
+Mais > Relatório PDF do que está na tela, ou no menu ⋮ de uma foto na Biblioteca. Pede um nome e uma anotação e gera uma página com a imagem, as medidas, as marcações e os ajustes usados, em Download/ThermoCam.
+
+Não é um laudo: a precisão continua sendo a da câmera."""),
+    Topic("Referência", "Antes e depois", """
+Na Biblioteca, toque em Antes e depois e escolha duas fotos. As duas aparecem com a mesma escala de cores, e a lista mostra como mudaram a máxima, a mínima e as marcações da foto mais antiga.
+
+"O que mudou" pinta de vermelho o que esquentou e de azul o que esfriou. O app compensa um deslocamento entre as fotos, mas não giro nem mudança de distância: fotografe do mesmo lugar. Se avisar que não conseguiu alinhar, não confie nas diferenças ponto a ponto."""),
+    Topic("Referência", "Vídeo radiométrico", """
+Diferente do vídeo comum (MP4), guarda a temperatura de cada pixel. Grave em Mais > Vídeo radiométrico e escolha quantos quadros por segundo; 8 serve para quase tudo. Para parar, toque no aviso vermelho. Para sozinho em 10 minutos.
+
+Abra pela Biblioteca: toque, arraste a barra, pause em qualquer ponto, marque áreas e troque paleta ou emissividade depois. "Cores fixas no vídeo todo" mantém a mesma escala do começo ao fim (vale quando a escala está em automática). Os botões "Máx" e "Mín" levam direto ao instante mais quente e ao mais frio do vídeo inteiro; as miras mostram onde (nesse instante elas olham a imagem inteira, mesmo com escala fixa). "Exportar planilha" gera máxima, mínima, centro e marcações ao longo do tempo.
+
+O vídeo fica só dentro do app. Desinstalar o app apaga."""),
+    Topic("Referência", "Panorama", """
+Junta várias imagens para mostrar uma área maior, como uma parede inteira.
+
+Mais > Começar panorama, segure firme um instante e mova devagar para o lado ou para cima e para baixo, sem girar o celular e sem andar. Toque em Concluir.
+
+Precisa de contornos na cena: numa parede lisa e uniforme o app avisa que não reconheceu e não junta. Objetos perto e longe ao mesmo tempo podem deixar emendas.
+
+Na Biblioteca, abra o panorama e toque em qualquer ponto para ler a temperatura."""),
+    Topic("Referência", "Alarmes e unidades", """
+Só funcionam com o app aberto e ao vivo.
+
+Em Ajustes: aviso acima ou abaixo de um limite para a cena toda, e aviso por diferença entre as duas primeiras marcações. Na aba Medir, o sino de cada marcação define limites só dela.
+
+"Quando um alarme disparar" pode só avisar, tirar uma foto ou gravar um vídeo MP4 pela duração escolhida, com pelo menos 30 s entre um disparo e outro.
+
+Unidades: Celsius (°C), Fahrenheit (°F), Kelvin (K) e Rankine (°R)."""),
+    Topic("Referência", "Problemas comuns", """
+Sem imagem: desplugue e plugue de novo; toque em Conectar câmera; confira se outro aplicativo não está usando a câmera.
+
+"Valores brutos" no lugar de °C: o app só traz a calibração da sua câmera (EA6311888); outra unidade não tem temperatura.
+
+Imagem de lado ou espelhada: aba Mais > Orientação.
+
+Tudo estranho depois de mexer: Ajustes > Restaurar ajustes padrão."""),
+)
+
+/** Ajuda completa. topic abre direto num assunto. */
+@Composable
+fun GuidePage(topic: String?, onBack: () -> Unit) = Page("Ajuda", onBack) {
+    val start = TOPICS.indexOfFirst { it.title == topic }
+    var open by remember { mutableStateOf(if (start >= 0) start else 0) }
+    val list = rememberLazyListState(maxOf(start, 0))
+    LazyColumn(state = list, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 30.dp)) {
+        items(TOPICS.size) { n ->
+            val t = TOPICS[n]
+            Column {
+                if (n == 0 || TOPICS[n - 1].group != t.group) Title(t.group.uppercase())
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(Panel)
+                    .clickable { open = if (open == n) -1 else n }.padding(14.dp)) {
+                    Text(t.title, fontWeight = FontWeight.SemiBold, color = if (open == n) Accent else MaterialTheme.colorScheme.onSurface)
+                    if (open == n) Text(t.body.trim(), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 8.dp))
+                }
+            }
+        }
+    }
+}

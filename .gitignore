@@ -1,0 +1,17 @@
+# compilação
+build/
+.gradle/
+.kotlin/
+build.log
+local.properties
+*.apk
+# chaves
+*.jks
+*.keystore
+*.pem
+# pesado e de terceiros: ferramentas, app antigo e o material extraído dele
+/tools/*
+!/tools/env.sh
+/thg-start-apk/
+/analysis/*
+!/analysis/*.md
