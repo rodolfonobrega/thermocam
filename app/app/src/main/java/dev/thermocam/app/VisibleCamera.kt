@@ -188,8 +188,7 @@ class VisibleCamera(private val context: Context, private val onError: (String) 
         }
     }
 
-    /** Só o detalhe fino, em torno do cinza médio: no modo OVERLAY ele "desenha" sobre as cores térmicas. */
-    private fun detail() {
+    private fun buildIntegral() {
         val s = W + 1
         for (j in 0 until H) {
             var sum = 0L
@@ -198,25 +197,44 @@ class VisibleCamera(private val context: Context, private val onError: (String) 
                 integral[(j + 1) * s + i + 1] = integral[j * s + i + 1] + sum
             }
         }
-        val r = 5
+    }
+
+    /** Só o detalhe fino, em torno do cinza médio: no modo OVERLAY ele "desenha" sobre as cores térmicas. */
+    private fun detail() {
+        buildIntegral()
+        val s = W + 1
+        val r = 4
         for (j in 0 until H) {
             val a = maxOf(0, j - r); val b = minOf(H, j + r + 1)
             for (i in 0 until W) {
                 val c = maxOf(0, i - r); val d = minOf(W, i + r + 1)
                 val mean = (integral[b * s + d] - integral[a * s + d] - integral[b * s + c] + integral[a * s + c]) / ((b - a) * (d - c))
-                val g = (128 + (luma[j * W + i] - mean.toInt()) * 4).coerceIn(0, 255)
+                val raw = luma[j * W + i] - mean.toInt()
+                val g = if (abs(raw) <= 4) 128 else {
+                    val delta = if (raw > 0) raw - 4 else raw + 4
+                    (128 + delta * 5).coerceIn(0, 255)
+                }
                 pixels[j * W + i] = (0xff shl 24) or (g shl 16) or (g shl 8) or g
             }
         }
     }
 
     private fun edges() {
+        buildIntegral()
+        val s = W + 1
+        fun smooth(x: Int, y: Int): Int {
+            val a = maxOf(0, y - 1); val b = minOf(H, y + 2)
+            val c = maxOf(0, x - 1); val d = minOf(W, x + 2)
+            return ((integral[b * s + d] - integral[a * s + d] - integral[b * s + c] + integral[a * s + c]) / ((b - a) * (d - c))).toInt()
+        }
         for (j in 0 until H) for (i in 0 until W) {
             val k = j * W + i
-            if (i == 0 || j == 0 || i == W - 1 || j == H - 1) { pixels[k] = 0; continue }
-            val gx = luma[k + 1] - luma[k - 1] + (luma[k - W + 1] - luma[k - W - 1] + luma[k + W + 1] - luma[k + W - 1]) / 2
-            val gy = luma[k + W] - luma[k - W] + (luma[k + W - 1] - luma[k - W - 1] + luma[k + W + 1] - luma[k - W + 1]) / 2
-            val a = ((abs(gx) + abs(gy) - 24) * 4).coerceIn(0, 255)
+            if (i <= 1 || j <= 1 || i >= W - 2 || j >= H - 2) { pixels[k] = 0; continue }
+            val gx = smooth(i + 1, j) - smooth(i - 1, j) +
+                (smooth(i + 1, j - 1) - smooth(i - 1, j - 1) + smooth(i + 1, j + 1) - smooth(i - 1, j + 1)) / 2
+            val gy = smooth(i, j + 1) - smooth(i, j - 1) +
+                (smooth(i - 1, j + 1) - smooth(i - 1, j - 1) + smooth(i + 1, j + 1) - smooth(i + 1, j - 1)) / 2
+            val a = ((abs(gx) + abs(gy) - 20) * 5).coerceIn(0, 255)
             pixels[k] = (a shl 24) or 0xffffff
         }
     }

@@ -642,20 +642,20 @@ private fun Toasts(engine: Engine) {
         engine.message = null
         engine.clearUndo()
     }
-    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = 90.dp, start = 24.dp, end = 24.dp), contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(top = 84.dp, start = 20.dp, end = 20.dp), contentAlignment = Alignment.TopCenter) {
         Row(
             Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xF21A202E))
                 .border(1.dp, Hairline, RoundedCornerShape(14.dp))
                 .clickable { engine.message = null; engine.clearUndo() }
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(text, textAlign = TextAlign.Center, fontSize = 13.sp, modifier = Modifier.weight(1f, fill = false))
+            Text(text, textAlign = TextAlign.Center, fontSize = 12.sp, modifier = Modifier.weight(1f, fill = false))
             if (hasUndo) {
                 Text(
                     "Desfazer",
-                    fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Accent,
+                    fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Accent,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Accent.copy(alpha = 0.16f))
                         .clickable { engine.restoreShapes() }
                         .padding(horizontal = 10.dp, vertical = 4.dp),

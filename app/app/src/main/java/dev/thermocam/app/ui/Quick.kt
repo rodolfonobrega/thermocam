@@ -48,41 +48,70 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
     var modesMenu by remember { mutableStateOf(false) }
 
     if (tool == Tool.ERASE) {
-        Row(
+        val out = engine.scene?.out
+        val statsMap = out?.shapes?.associate { it.first.id to it.second }.orEmpty()
+        Column(
             Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp)
-                .clip(RoundedCornerShape(18.dp)).background(DangerSurface)
-                .border(1.dp, Hot.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .clip(RoundedCornerShape(16.dp)).background(DangerSurface)
+                .border(1.dp, Hot.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Icon(Icons.Rounded.DeleteOutline, "Modo apagar", tint = Hot, modifier = Modifier.size(18.dp))
-            Text("Toque para apagar", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White, modifier = Modifier.weight(1f))
-            if (engine.shapes.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.DeleteOutline, "Modo apagar", tint = Hot, modifier = Modifier.size(18.dp))
+                Text("Toque na imagem ou abaixo", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White, modifier = Modifier.weight(1f))
+                if (engine.shapes.isNotEmpty()) {
+                    Row(
+                        Modifier.clip(RoundedCornerShape(10.dp)).background(Hot.copy(alpha = 0.18f))
+                            .border(1.dp, Hot.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                            .clickable {
+                                engine.deleteShapes(emptyList(), "Marcações apagadas")
+                                onSelect(null)
+                                onTool(Tool.MOVE)
+                            }.padding(horizontal = 9.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(Icons.Rounded.DeleteSweep, "Limpar tudo", tint = Hot, modifier = Modifier.size(15.dp))
+                        Text("Limpar (${engine.shapes.size})", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Hot, style = tnumStyle())
+                    }
+                }
                 Row(
-                    Modifier.clip(RoundedCornerShape(12.dp)).background(Hot.copy(alpha = 0.18f))
-                        .border(1.dp, Hot.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                        .clickable {
-                            engine.deleteShapes(emptyList(), "Marcações apagadas")
-                            onSelect(null)
-                            onTool(Tool.MOVE)
-                        }.padding(horizontal = 10.dp, vertical = 6.dp),
+                    Modifier.clip(RoundedCornerShape(10.dp)).background(CardElevated)
+                        .border(1.dp, Hairline, RoundedCornerShape(10.dp))
+                        .clickable { onTool(Tool.MOVE) }.padding(horizontal = 9.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Icon(Icons.Rounded.DeleteSweep, "Limpar tudo", tint = Hot, modifier = Modifier.size(16.dp))
-                    Text("Limpar (${engine.shapes.size})", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Hot, style = tnumStyle())
+                    Icon(Icons.Rounded.Check, "Concluir", tint = Color.White, modifier = Modifier.size(15.dp))
+                    Text("OK", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 }
             }
-            Row(
-                Modifier.clip(RoundedCornerShape(12.dp)).background(CardElevated)
-                    .border(1.dp, Hairline, RoundedCornerShape(12.dp))
-                    .clickable { onTool(Tool.MOVE) }.padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(Icons.Rounded.Check, "Concluir", tint = Color.White, modifier = Modifier.size(16.dp))
-                Text("OK", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            if (engine.shapes.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (shape in engine.shapes) {
+                        val st = statsMap[shape.id]
+                        val reading = if (out != null && st != null) {
+                            " " + formatValue(representative(shape to st), out.celsius, out.difference, s.unit, false)
+                        } else ""
+                        Row(
+                            Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x66090B10))
+                                .border(1.dp, Hot.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                .clickable {
+                                    if (selectedId == shape.id) onSelect(null)
+                                    val remaining = engine.shapes.filter { it.id != shape.id }
+                                    engine.deleteShapes(remaining, "${shape.title} apagado")
+                                    if (remaining.isEmpty()) onTool(Tool.MOVE)
+                                }.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(shape.title, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            if (reading.isNotEmpty()) Text(reading, fontSize = 11.sp, color = Muted, style = tnumStyle())
+                            Icon(Icons.Rounded.Close, "Apagar ${shape.title}", tint = Hot, modifier = Modifier.size(14.dp))
+                        }
+                    }
+                }
             }
         }
         return
@@ -196,6 +225,20 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                     leadingIcon = { Icon(Icons.Rounded.SwapHoriz, null, modifier = Modifier.size(18.dp)) },
                     trailingIcon = { Checkbox(s.image.invert, null) },
                 )
+                HorizontalDivider()
+                for (c in Contrast.entries) {
+                    val label = when (c) {
+                        Contrast.LINEAR -> "Contraste: Linear"
+                        Contrast.EQUALIZE -> "Contraste: Equalizado"
+                        Contrast.DETAIL -> "Contraste: Realce"
+                    }
+                    val selected = s.image.contrast == c
+                    DropdownMenuItem(
+                        text = { Text(label, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) },
+                        onClick = { engine.edit { it.copy(contrast = c) }; palettes = false },
+                        trailingIcon = if (selected) { { Icon(Icons.Rounded.Check, null, tint = Accent, modifier = Modifier.size(16.dp)) } } else null,
+                    )
+                }
             }
         }
 
@@ -318,7 +361,6 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
             ) {
                 onSelect(null)
                 onTool(Tool.ERASE)
-                engine.message = "Toque numa marcação para apagar ou use Limpar."
             }
         }
     }
