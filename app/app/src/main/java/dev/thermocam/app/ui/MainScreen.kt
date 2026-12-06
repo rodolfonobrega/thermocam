@@ -49,6 +49,7 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
     var tool by remember { mutableStateOf(Tool.MOVE) }
     var selectedId by remember { mutableStateOf<Int?>(null) }
     var deltaPairIndex by remember { mutableStateOf(0) }
+    var hideMenu by remember { mutableStateOf(false) }
     var pair by remember { mutableStateOf<Pair<Capture, Capture>?>(null) }
     var wideView by remember { mutableStateOf<Capture?>(null) }
     LaunchedEffect(engine.shapes) {
@@ -67,8 +68,9 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
             Screen.MAIN -> BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                 val wide = maxWidth > maxHeight
                 val panelHeight = maxHeight * 0.38f
-                BackHandler(enabled = selectedId != null || tab != null || tool != Tool.MOVE || engine.source == Source.REVIEW) {
-                    if (selectedId != null) selectedId = null
+                BackHandler(enabled = hideMenu || selectedId != null || tab != null || tool != Tool.MOVE || engine.source == Source.REVIEW) {
+                    if (hideMenu) hideMenu = false
+                    else if (selectedId != null) selectedId = null
                     else if (tab != null || tool != Tool.MOVE) { tab = null; tool = Tool.MOVE }
                     else engine.closeReview()
                 }
@@ -154,6 +156,34 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                                 if (results.size > 2) Icon(Icons.Rounded.SwapHoriz, null, tint = Muted, modifier = Modifier.size(12.dp))
                             }
                         }
+                        if (engine.scene != null) {
+                            Box(
+                                Modifier.align(Alignment.TopEnd).padding(8.dp).size(34.dp).clip(CircleShape)
+                                    .background(Color(0xA8090B10)).border(1.dp, Hairline, CircleShape)
+                                    .clickable {
+                                        hideMenu = !hideMenu
+                                        if (hideMenu) tab = null
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    if (hideMenu) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                                    if (hideMenu) "Mostrar menu" else "Esconder menu",
+                                    tint = if (hideMenu) Accent else Color.White,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
+                            if (hideMenu) {
+                                Box(
+                                    Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp).size(44.dp).clip(CircleShape)
+                                        .background(Color(0xB8090B10)).border(1.5.dp, Color.White.copy(alpha = 0.6f), CircleShape)
+                                        .clickable { engine.capture() },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Rounded.PhotoCamera, "Tirar foto", tint = Color.White, modifier = Modifier.size(20.dp))
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -171,7 +201,7 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
 
                 if (wide) Row(Modifier.fillMaxSize()) {
                     stage(Modifier.weight(1f).fillMaxHeight())
-                    Column(Modifier.width(360.dp).fillMaxHeight()) {
+                    if (!hideMenu) Column(Modifier.width(360.dp).fillMaxHeight()) {
                         header()
                         if (tab == null) { Readouts(engine); Spacer(Modifier.weight(1f)) } else panel(Modifier.weight(1f).fillMaxWidth())
                         PlaybackBar(engine)
@@ -183,16 +213,18 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                         TabBar(tab, selectTab)
                     }
                 } else Column(Modifier.fillMaxSize()) {
-                    header()
+                    if (!hideMenu) header()
                     Readouts(engine)
                     stage(Modifier.weight(1f).fillMaxWidth())
                     PlaybackBar(engine)
-                    if (tab == null) {
-                        SelectedShapeBar(engine, selectedId) { selectedId = null }
-                        QuickBar(engine, tool, selectedId, { tool = it }, { selectedId = it }, actions.requestCamera)
-                        Shutter(engine)
-                    } else panel(Modifier.height(panelHeight).fillMaxWidth())
-                    TabBar(tab, selectTab)
+                    if (!hideMenu) {
+                        if (tab == null) {
+                            SelectedShapeBar(engine, selectedId) { selectedId = null }
+                            QuickBar(engine, tool, selectedId, { tool = it }, { selectedId = it }, actions.requestCamera)
+                            Shutter(engine)
+                        } else panel(Modifier.height(panelHeight).fillMaxWidth())
+                        TabBar(tab, selectTab)
+                    }
                 }
             }
         }

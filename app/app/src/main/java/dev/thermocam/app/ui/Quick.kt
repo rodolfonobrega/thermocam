@@ -129,6 +129,25 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
         toolIcon(Tool.RECT, "Área", "Arraste na imagem para medir uma área.")
         toolIcon(Tool.LINE, "Linha", "Arraste na imagem para traçar um perfil térmico.")
         Box(Modifier.width(1.dp).height(18.dp).background(Hairline))
+        val hasArea = engine.shapes.any { it.isArea }
+        val areaFocused = s.image.isolateAreas
+        iconToggle(
+            Icons.Rounded.CropFree,
+            if (areaFocused) "Voltar à cena inteira" else "Analisar só na área",
+            areaFocused,
+            tint = if (areaFocused) Accent else Color.White,
+        ) {
+            if (hasArea) {
+                engine.toggleAreaFocus()
+            } else {
+                engine.toggleAreaFocus()
+                if (!areaFocused) {
+                    onSelect(null)
+                    onTool(Tool.RECT)
+                    engine.message = "Desenhe uma área na imagem para analisar só dentro dela."
+                }
+            }
+        }
         Box {
             iconToggle(Icons.Rounded.Palette, "Paleta", false, tint = Color.White) { palettes = true }
             DropdownMenu(palettes, { palettes = false }) {
@@ -243,16 +262,6 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                 if (recordingRecords) "Parar captura de recordes" else "Captura automática de recordes",
                 recordingRecords,
             ) { engine.toggleRecords() }
-        }
-        if (engine.shapes.any { it.isArea }) {
-            val focused = s.image.isolateAreas
-            iconToggle(
-                Icons.Rounded.CropFree,
-                if (focused) "Voltar à cena inteira" else "Focar só nas áreas",
-                focused,
-            ) {
-                engine.toggleAreaFocus()
-            }
         }
         if (engine.source == Source.LIVE) {
             val calibration = engine.cameraCalibration ?: s.autoCalibration
