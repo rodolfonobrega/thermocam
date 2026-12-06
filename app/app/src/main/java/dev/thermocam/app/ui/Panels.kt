@@ -304,11 +304,8 @@ fun FusionPanel(engine: Engine, requestCamera: () -> Unit) {
         Spacer(Modifier.width(8.dp))
         Text(if (engine.aligning) "Procurando o encaixe…" else "Alinhar automaticamente")
     }
-    OutlinedButton({ engine.autoAlignFusion(searchOrientation = true) }, enabled = !engine.aligning, modifier = Modifier.fillMaxWidth()) {
-        Text("Procurar também giro e espelho")
-    }
     Hint("O botão faz as duas imagens coincidirem sozinho, comparando os contornos. Aponte para um objeto que aparece nas duas câmeras (monitor ligado, caneca quente, mão), à distância em que vai usar, e toque. " +
-        "Ele olha 1 segundo de imagem (fique parado) e só aplica se os quadros concordarem; mantém o giro e o espelhamento atuais. Se o giro estiver errado, use \"Procurar também giro e espelho\". " +
+        "Ele olha 1 segundo de imagem (fique parado) e só aplica se os quadros concordarem; mantém o giro e o espelhamento atuais. " +
         "As duas lentes ficam em lugares diferentes: se mudar muito a distância, realinhe.")
     OutlinedButton({ engine.togglePairs() }, Modifier.fillMaxWidth()) {
         Text(if (engine.pairRecording) "Parar de gravar pares (${engine.pairs})" else "Gravar pares para análise")

@@ -421,7 +421,7 @@ class Engine(private val context: Context) {
                 aligning = false
                 val f = found
                 if (f == null) message = if (searchOrientation) "Não achei um encaixe em que os quadros concordem. Aponte para algo com contornos quentes e frios (monitor, caneca, janela) e fique parado."
-                    else "Não achei um encaixe confiável: os quadros não concordaram. Mantive o atual. Fique parado, com contornos quentes e frios à vista, ou tente procurar também o giro."
+                    else "Não achei um encaixe confiável: os quadros não concordaram. Mantive o atual. Fique parado, com contornos quentes e frios à vista."
                 else { update(settings.copy(alignment = f.first)); message = "Alinhado (confiança ${(f.second * 100).toInt()}%). Ajuste fino nos controles." }
             }
         }
