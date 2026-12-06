@@ -31,16 +31,15 @@ import dev.thermocam.app.core.*
 import kotlin.math.abs
 import kotlin.math.floor
 
-/** Atalhos da tela principal: medir, paleta, miras, fusão, tempo, modos, recordes e apagar. */
+/** Atalhos agrupados da tela principal: medir, focar área, paleta, camadas, modos/tempo, recordes, calibração e apagar. */
 @Composable
 fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Unit, onSelect: (Int?) -> Unit, requestCamera: () -> Unit) {
     if (engine.scene == null) return
     val s = engine.settings
-    var crosses by remember { mutableStateOf(false) }
+    var measureMenu by remember { mutableStateOf(false) }
     var palettes by remember { mutableStateOf(false) }
-    var fusions by remember { mutableStateOf(false) }
-    var timeModes by remember { mutableStateOf(false) }
-    var presetsMenu by remember { mutableStateOf(false) }
+    var layersMenu by remember { mutableStateOf(false) }
+    var modesMenu by remember { mutableStateOf(false) }
 
     if (tool == Tool.ERASE) {
         Row(
@@ -83,7 +82,10 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
         return
     }
 
-    val anyCross = s.showHot || s.showCold || s.showCenter
+    val drawingTools = listOf(Tool.POINT, Tool.RECT, Tool.ELLIPSE, Tool.POLYGON, Tool.LINE)
+    val drawingActive = tool in drawingTools
+    val layersActive = s.fusion != Fusion.OFF
+    val timeActive = s.image.liveMode != LiveMode.NORMAL
 
     @Composable
     fun iconToggle(
@@ -98,22 +100,13 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
             Modifier.clip(RoundedCornerShape(10.dp))
                 .background(if (active) tint.copy(alpha = 0.18f) else Card)
                 .border(1.dp, if (active) tint.copy(alpha = 0.6f) else Hairline, RoundedCornerShape(10.dp))
-                .clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp),
+                .clickable(onClick = onClick).padding(horizontal = 9.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                Icon(icon, description, tint = tint, modifier = Modifier.size(17.dp))
+                Icon(icon, description, tint = tint, modifier = Modifier.size(18.dp))
                 if (badge != null) Text(badge, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tint, style = tnumStyle())
             }
-        }
-    }
-
-    @Composable
-    fun toolIcon(target: Tool, description: String, hint: String) {
-        val active = tool == target
-        iconToggle(target.icon, description, active, tint = if (active) Accent else Color.White) {
-            onSelect(null)
-            if (active) onTool(Tool.MOVE) else { onTool(target); engine.message = hint }
         }
     }
 
@@ -121,14 +114,40 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(16.dp)).background(Panel)
             .border(1.dp, Hairline, RoundedCornerShape(16.dp))
-            .horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        toolIcon(Tool.POINT, "Ponto", "Toque na imagem para medir. Toque num ponto para removê-lo.")
-        toolIcon(Tool.RECT, "Área", "Arraste na imagem para medir uma área.")
-        toolIcon(Tool.LINE, "Linha", "Arraste na imagem para traçar um perfil térmico.")
-        Box(Modifier.width(1.dp).height(18.dp).background(Hairline))
+        Box {
+            iconToggle(
+                if (drawingActive) tool.icon else Icons.Rounded.AddCircleOutline,
+                if (drawingActive) "Sair de ${tool.label}" else "Medir",
+                drawingActive,
+                tint = if (drawingActive) Accent else Color.White,
+            ) {
+                if (drawingActive) onTool(Tool.MOVE) else measureMenu = true
+            }
+            DropdownMenu(measureMenu, { measureMenu = false }) {
+                for (t in drawingTools) {
+                    DropdownMenuItem(
+                        text = { Text(t.label) },
+                        onClick = {
+                            onSelect(null)
+                            onTool(t)
+                            engine.message = when (t) {
+                                Tool.POINT -> "Toque na imagem para medir. Toque num ponto para removê-lo."
+                                Tool.RECT -> "Arraste na imagem para medir uma área."
+                                Tool.LINE -> "Arraste na imagem para traçar um perfil térmico."
+                                else -> "Desenhe na imagem para medir."
+                            }
+                            measureMenu = false
+                        },
+                        leadingIcon = { Icon(t.icon, null, tint = Accent, modifier = Modifier.size(18.dp)) },
+                    )
+                }
+            }
+        }
+
         val hasArea = engine.shapes.any { it.isArea }
         val areaFocused = s.image.isolateAreas
         iconToggle(
@@ -148,8 +167,9 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                 }
             }
         }
+
         Box {
-            iconToggle(Icons.Rounded.Palette, "Paleta", false, tint = Color.White) { palettes = true }
+            iconToggle(Icons.Rounded.Palette, "Paleta", s.image.invert, tint = if (s.image.invert) Accent else Color.White) { palettes = true }
             DropdownMenu(palettes, { palettes = false }) {
                 PALETTES.forEachIndexed { idx, p ->
                     val selected = idx == s.image.palette
@@ -163,33 +183,26 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                         trailingIcon = if (selected) { { Icon(Icons.Rounded.Check, null, tint = Accent, modifier = Modifier.size(16.dp)) } } else null,
                     )
                 }
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text("Inverter cores") },
+                    onClick = { engine.edit { it.copy(invert = !it.invert) } },
+                    leadingIcon = { Icon(Icons.Rounded.SwapHoriz, null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = { Checkbox(s.image.invert, null) },
+                )
             }
         }
+
         Box {
-            iconToggle(Icons.Rounded.CenterFocusWeak, "Miras", anyCross) { crosses = true }
-            DropdownMenu(crosses, { crosses = false }) {
-                @Composable fun item(name: String, icon: ImageVector, iconTint: Color, on: Boolean, change: Settings) =
-                    DropdownMenuItem(
-                        text = { Text(name) },
-                        onClick = { engine.update(change) },
-                        leadingIcon = { Icon(icon, null, tint = iconTint, modifier = Modifier.size(18.dp)) },
-                        trailingIcon = { Checkbox(on, null) },
-                    )
-                item("Mais quente", Icons.Rounded.Whatshot, Hot, s.showHot, s.copy(showHot = !s.showHot))
-                item("Mais frio", Icons.Rounded.AcUnit, Cold, s.showCold, s.copy(showCold = !s.showCold))
-                item("Centro", Icons.Rounded.Add, Color.White, s.showCenter, s.copy(showCenter = !s.showCenter))
-            }
-        }
-        Box {
-            iconToggle(Icons.Rounded.Layers, "Fusão com câmera", s.fusion != Fusion.OFF) { fusions = true }
-            DropdownMenu(fusions, { fusions = false }) {
+            iconToggle(Icons.Rounded.Layers, "Camadas: fusão e miras", layersActive) { layersMenu = true }
+            DropdownMenu(layersMenu, { layersMenu = false }) {
                 for (m in Fusion.entries) {
                     val label = when (m) {
-                        Fusion.OFF -> "Desligada"
-                        Fusion.DETAIL -> "Detalhes"
-                        Fusion.EDGES -> "Contornos"
-                        Fusion.BLEND -> "Mistura"
-                        Fusion.SPLIT -> "Cortina"
+                        Fusion.OFF -> "Fusão desligada"
+                        Fusion.DETAIL -> "Fusão: Detalhes"
+                        Fusion.EDGES -> "Fusão: Contornos"
+                        Fusion.BLEND -> "Fusão: Mistura"
+                        Fusion.SPLIT -> "Fusão: Cortina"
                     }
                     val selected = s.fusion == m
                     DropdownMenuItem(
@@ -197,19 +210,36 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                         onClick = {
                             if (m != Fusion.OFF) requestCamera()
                             engine.update(s.copy(fusion = m))
-                            fusions = false
+                            layersMenu = false
                         },
                         trailingIcon = if (selected) { { Icon(Icons.Rounded.Check, null, tint = Accent, modifier = Modifier.size(16.dp)) } } else null,
                     )
                 }
+                HorizontalDivider()
+                @Composable fun crossItem(name: String, icon: ImageVector, iconTint: Color, on: Boolean, change: Settings) =
+                    DropdownMenuItem(
+                        text = { Text(name) },
+                        onClick = { engine.update(change) },
+                        leadingIcon = { Icon(icon, null, tint = iconTint, modifier = Modifier.size(18.dp)) },
+                        trailingIcon = { Checkbox(on, null) },
+                    )
+                crossItem("Mira: Mais quente", Icons.Rounded.Whatshot, Hot, s.showHot, s.copy(showHot = !s.showHot))
+                crossItem("Mira: Mais frio", Icons.Rounded.AcUnit, Cold, s.showCold, s.copy(showCold = !s.showCold))
+                crossItem("Mira: Centro", Icons.Rounded.Add, Color.White, s.showCenter, s.copy(showCenter = !s.showCenter))
             }
         }
+
         Box {
-            iconToggle(Icons.Rounded.History, "Imagem no tempo", s.image.liveMode != LiveMode.NORMAL) { timeModes = true }
-            DropdownMenu(timeModes, { timeModes = false }) {
+            iconToggle(
+                if (timeActive) Icons.Rounded.History else Icons.Rounded.AutoAwesome,
+                "Modos e imagem no tempo",
+                timeActive,
+                tint = if (timeActive) Accent else Color.White,
+            ) { modesMenu = true }
+            DropdownMenu(modesMenu, { modesMenu = false }) {
                 for (m in LiveMode.entries) {
                     val label = when (m) {
-                        LiveMode.NORMAL -> "Normal"
+                        LiveMode.NORMAL -> "Tempo: Normal"
                         LiveMode.HOLD_MAX -> "Reter máximas"
                         LiveMode.HOLD_MIN -> "Reter mínimas"
                         LiveMode.DIFFERENCE -> "Diferença"
@@ -219,42 +249,35 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                         text = { Text(label, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) },
                         onClick = {
                             engine.edit { it.copy(liveMode = m, palette = if (m == LiveMode.DIFFERENCE) 9 else if (it.liveMode == LiveMode.DIFFERENCE) 0 else it.palette) }
-                            timeModes = false
+                            modesMenu = false
                         },
                         trailingIcon = if (selected) { { Icon(Icons.Rounded.Check, null, tint = Accent, modifier = Modifier.size(16.dp)) } } else null,
                     )
                 }
-                if (s.image.liveMode != LiveMode.NORMAL) {
-                    HorizontalDivider()
+                if (timeActive) {
                     DropdownMenuItem(
                         text = { Text("Recomeçar agora") },
-                        onClick = { engine.restartHold(); timeModes = false },
+                        onClick = { engine.restartHold(); modesMenu = false },
                         leadingIcon = { Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(18.dp)) },
                     )
                 }
-            }
-        }
-        Box {
-            iconToggle(Icons.Rounded.AutoAwesome, "Modos prontos", false, tint = Color.White) { presetsMenu = true }
-            DropdownMenu(presetsMenu, { presetsMenu = false }) {
-                if (engine.modes.isNotEmpty()) {
-                    for (m in engine.modes) {
-                        DropdownMenuItem(
-                            text = { Text(m.name) },
-                            onClick = { engine.useMode(m); presetsMenu = false },
-                            leadingIcon = { Icon(Icons.Rounded.Star, null, tint = Accent, modifier = Modifier.size(16.dp)) },
-                        )
-                    }
-                    HorizontalDivider()
+                HorizontalDivider()
+                for (m in engine.modes) {
+                    DropdownMenuItem(
+                        text = { Text(m.name) },
+                        onClick = { engine.useMode(m); modesMenu = false },
+                        leadingIcon = { Icon(Icons.Rounded.Star, null, tint = Accent, modifier = Modifier.size(16.dp)) },
+                    )
                 }
                 for (p in PRESETS) {
                     DropdownMenuItem(
                         text = { Text(p.name) },
-                        onClick = { engine.update(p.apply(s)); engine.message = p.what; presetsMenu = false },
+                        onClick = { engine.update(p.apply(s)); engine.message = p.what; modesMenu = false },
                     )
                 }
             }
         }
+
         if (engine.recordStatus != null || engine.source == Source.LIVE) {
             val recordingRecords = engine.recordStatus != null
             iconToggle(
@@ -263,6 +286,7 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                 recordingRecords,
             ) { engine.toggleRecords() }
         }
+
         if (engine.source == Source.LIVE) {
             val calibration = engine.cameraCalibration ?: s.autoCalibration
             iconToggle(
@@ -277,6 +301,7 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                 tint = when { engine.calibrationFailed -> Hot; calibration == true -> Accent; else -> Muted },
             ) { engine.toggleCalibration() }
         }
+
         if (engine.shapes.isNotEmpty()) {
             iconToggle(
                 Icons.Rounded.DeleteOutline,
