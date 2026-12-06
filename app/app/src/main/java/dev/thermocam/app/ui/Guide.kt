@@ -125,7 +125,7 @@ Como usar: aponte para algo que aparece nas duas (monitor ligado, caneca quente,
 
 Limites: precisa de luz; como as lentes ficam em lugares diferentes, o encaixe vale para uma distância. Ligue "Usar a câmera frontal" se a térmica apontar para o mesmo lado da selfie."""),
     Topic("As abas", "Aba Mais", """
-Cenários prontos: Geral, Elétrica, Casa e umidade, Procurar aparelhos, Eletrônica e Pessoas e animais. Cada um muda vários ajustes de uma vez (paleta, escala, pontos quentes e, em alguns, emissividade, distância e alarme). Ao aplicar, o app lista o que mudou, e "Desfazer cenário" volta ao que estava antes. Não confunda com "Escalas prontas" (só os limites da escala, na aba Escala) nem com o Material (só a emissividade, em Ajustes): esses mudam uma coisa só.
+Cenários prontos: Geral, Elétrica, Casa e umidade, Procurar aparelhos, Eletrônica e Pessoas e animais. Cada um ajusta tudo da situação de uma vez: a imagem inteira (paleta, contraste, escala, pontos quentes...), o material (emissividade), a distância e os alarmes (ligados só quando o cenário pede, então um alarme de outro cenário não sobra). Não mexem na temperatura refletida, umidade, correção com termômetro, unidade, fusão, miras nem resolução. Ao aplicar, o app lista o que mudou, e "Desfazer cenário" volta ao que estava antes. Não confunda com "Escalas prontas" (só os limites da escala, na aba Escala) nem com o Material (só a emissividade, em Ajustes): esses mudam uma coisa só.
 
 Meus cenários: "+ Salvar atual" guarda a sua combinação de imagem, escala, material e alarmes com um nome. Toque para aplicar; o ✕ apaga.
 

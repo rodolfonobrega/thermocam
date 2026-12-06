@@ -320,7 +320,13 @@ class Engine(private val context: Context) {
         scenarioBefore = before
         update(after)
         val changes = describeChanges(before, after)
-        scenarioSummary = "$name: " + if (changes.isEmpty()) "nada mudou, já estava assim." else changes.joinToString("; ") + "."
+        // material e distância são os que mais passam despercebidos: mostra sempre, mesmo quando já estavam assim
+        val kept = buildList {
+            if (before.env.emissivity == after.env.emissivity) add("emissividade ${String.format(java.util.Locale("pt", "BR"), "%.2f", after.env.emissivity)}")
+            if (before.env.distanceM == after.env.distanceM) add("distância ${String.format(java.util.Locale("pt", "BR"), "%.2f", after.env.distanceM).removeSuffix("0")} m")
+        }
+        scenarioSummary = "$name: " + (if (changes.isEmpty()) "nada mudou, já estava assim" else changes.joinToString("; ")) +
+            (if (kept.isNotEmpty()) ". Mantidos: " + kept.joinToString(", ") else "") + "."
         message = scenarioSummary
     }
 

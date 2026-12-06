@@ -334,24 +334,36 @@ fun FusionPanel(engine: Engine, requestCamera: () -> Unit) {
 
 internal class Preset(val name: String, val what: String, val apply: (Settings) -> Settings)
 
+/**
+ * Um cenário define TUDO o que é próprio da situação: imagem inteira (paleta, contraste, escala, pontos quentes...),
+ * material (emissividade), distância e os dois alarmes (ligados só se o cenário pedir). Assim nada de um cenário
+ * anterior sobra no seguinte. Ficam fora o que é do ambiente ou da pessoa: temperatura refletida, umidade,
+ * correção com termômetro, unidade, fusão, miras, alinhamento, resolução e a estabilidade das marcas.
+ */
+private fun scenario(
+    what: ImageOptions, emissivity: Double, distance: Double, alarmHigh: Float? = null, alarmLow: Float? = null,
+): (Settings) -> Settings = { s ->
+    s.copy(
+        image = what.copy(factor = s.image.factor, markTolerance = s.image.markTolerance, extremesInScale = s.image.extremesInScale),
+        env = s.env.copy(emissivity = emissivity, distanceM = distance),
+        alarmHigh = alarmHigh != null, alarmHighC = alarmHigh ?: s.alarmHighC,
+        alarmLow = alarmLow != null, alarmLowC = alarmLow ?: s.alarmLowC,
+    )
+}
+
 internal val PRESETS = listOf(
-    Preset("Geral", "Volta a imagem ao padrão, bonita para o dia a dia.") { it.copy(image = ImageOptions(factor = it.image.factor)) },
-    Preset("Elétrica", "Quadros, tomadas e cabos: pontos quentes marcados, escala acompanhando.") {
-        it.copy(image = ImageOptions(palette = 0, contrast = Contrast.LINEAR, hotSpots = true, hotSpotDelta = 5f, minSpan = 8f), alarmHigh = true, alarmHighC = 60f)
-    },
-    Preset("Casa e umidade", "Infiltração e isolamento: sensível a diferenças pequenas.") {
-        it.copy(image = ImageOptions(palette = 6, contrast = Contrast.EQUALIZE, minSpan = 2f, temporal = 3), env = it.env.copy(emissivity = 0.93, distanceM = 2.0))
-    },
-    Preset("Procurar aparelhos", "Rastreadores, câmeras e fontes escondidas: marca o que esquenta um pouco.") {
-        it.copy(image = ImageOptions(palette = 7, contrast = Contrast.DETAIL, hotSpots = true, hotSpotDelta = 1f, minSpan = 3f, temporal = 3))
-    },
-    Preset("Eletrônica", "Placas: perto, com escala larga.") {
-        it.copy(image = ImageOptions(palette = 3, contrast = Contrast.LINEAR, superRes = SuperRes.MULTIFRAME, minSpan = 5f), env = it.env.copy(emissivity = 0.91, distanceM = 0.25))
-    },
-    Preset("Pessoas e animais", "Corpo à vista: escala de 28 a 40 °C, material pele (0,98) e paleta de formas.") {
-        it.copy(image = ImageOptions(palette = 1, contrast = Contrast.DETAIL, detail = 0.6f, scaleMode = ScaleMode.MANUAL, manualLo = 28f, manualHi = 40f, temporal = 1),
-            env = it.env.copy(emissivity = 0.98))
-    },
+    Preset("Geral", "Imagem bonita para o dia a dia, material 0,95, sem alarmes.",
+        scenario(ImageOptions(), 0.95, 0.9)),
+    Preset("Elétrica", "Quadros, tomadas e cabos: pontos quentes marcados, material 0,95, alarme em 60 °C.",
+        scenario(ImageOptions(palette = 0, contrast = Contrast.LINEAR, hotSpots = true, hotSpotDelta = 5f, minSpan = 8f), 0.95, 1.5, alarmHigh = 60f)),
+    Preset("Casa e umidade", "Infiltração e isolamento: sensível a diferenças pequenas, material 0,93, a 2 m.",
+        scenario(ImageOptions(palette = 6, contrast = Contrast.EQUALIZE, minSpan = 2f, temporal = 3), 0.93, 2.0)),
+    Preset("Procurar aparelhos", "Rastreadores, câmeras e fontes escondidas: marca o que esquenta um pouco, material 0,95.",
+        scenario(ImageOptions(palette = 7, contrast = Contrast.DETAIL, hotSpots = true, hotSpotDelta = 1f, minSpan = 3f, temporal = 3), 0.95, 1.0)),
+    Preset("Eletrônica", "Placas: perto (25 cm), material 0,91, escala larga.",
+        scenario(ImageOptions(palette = 3, contrast = Contrast.LINEAR, superRes = SuperRes.MULTIFRAME, minSpan = 5f), 0.91, 0.25)),
+    Preset("Pessoas e animais", "Corpo à vista: escala de 28 a 40 °C, pele (0,98), a 1,5 m e paleta de formas.",
+        scenario(ImageOptions(palette = 1, contrast = Contrast.DETAIL, detail = 0.6f, scaleMode = ScaleMode.MANUAL, manualLo = 28f, manualHi = 40f, temporal = 1), 0.98, 1.5)),
 )
 
 @Composable
@@ -362,7 +374,8 @@ fun MorePanel(engine: Engine, requestCamera: () -> Unit, openCalibration: () -> 
     val i = s.image
     val out = engine.scene?.out
     Title("Cenários prontos")
-    Hint("Um cenário muda vários ajustes de uma vez (paleta, escala, pontos quentes e, em alguns, material e alarme) e depois lista o que mudou. " +
+    Hint("Um cenário ajusta tudo da situação de uma vez: imagem, escala, material (emissividade), distância e alarmes. Depois lista o que mudou e dá para desfazer. " +
+        "Não mexe na temperatura refletida, umidade, correção com termômetro, unidade, fusão nem miras. " +
         "Os outros botões mudam uma coisa só: \"Escalas prontas\" só a escala, \"Material\" só a emissividade.")
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (p in PRESETS) AssistChip({ engine.applyScenario(p.name, p.apply) }, { Text(p.name) })

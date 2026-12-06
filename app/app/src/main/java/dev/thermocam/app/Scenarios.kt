@@ -34,6 +34,8 @@ fun describeChanges(before: Settings, after: Settings): List<String> {
     if (before.env.distanceM != after.env.distanceM) out += "distância ${g(after.env.distanceM.toFloat())} m"
     if (before.alarmHigh != after.alarmHigh || (after.alarmHigh && before.alarmHighC != after.alarmHighC))
         out += if (after.alarmHigh) "alarme acima de ${g(after.alarmHighC)} °C" else "alarme de máxima desligado"
+    if (before.alarmLow != after.alarmLow || (after.alarmLow && before.alarmLowC != after.alarmLowC))
+        out += if (after.alarmLow) "alarme abaixo de ${g(after.alarmLowC)} °C" else "alarme de mínima desligado"
     // o que sobrou diferente na imagem e não foi citado acima
     val explained: ImageOptions = a.copy(palette = b.palette, contrast = b.contrast, scaleMode = b.scaleMode, manualLo = b.manualLo, manualHi = b.manualHi,
         minSpan = b.minSpan, hotSpots = b.hotSpots, hotSpotDelta = b.hotSpotDelta, temporal = b.temporal, detail = b.detail, superRes = b.superRes)
