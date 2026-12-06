@@ -396,33 +396,28 @@ class Engine(private val context: Context) {
 
     /**
      * Olha [FRAMES] quadros em cerca de 1 s, alinha cada um partindo do encaixe atual e só aceita se a
-     * maioria concordar. Giro e espelho ficam como estão, a menos que [searchOrientation] seja true.
+     * maioria concordar. Prefere manter giro e espelhamento; só os troca se nessa orientação não houver encaixe.
      */
-    fun autoAlignFusion(searchOrientation: Boolean = false) {
+    fun autoAlignFusion() {
         if (latest == null || visible.luminance() == null) { message = "Ligue a sobreposição primeiro."; return }
         aligning = true
         val current = settings.alignment
         thread(name = "alinhar") {
-            val pairs = ArrayList<Pair<Plane, Plane>>()
+            val frames = ArrayList<Pair<Plane, Plane>>()
             repeat(FRAMES) { i ->
                 val s = latest; val picture = visible.luminance()
-                if (s != null && picture != null) pairs += s.out.values.copy() to picture
+                if (s != null && picture != null) frames += s.out.values.copy() to picture
                 if (i < FRAMES - 1) Thread.sleep(250)
             }
-            val orientations = if (searchOrientation) ALL_ORIENTATIONS else listOf(current.quarter to current.mirror)
-            val results = pairs.mapNotNull { (t, v) -> autoAlign(t, v, orientations, current) }
-            var found = alignConsensus(results, FRAMES)
-            // em outra orientação, só vale se for bem melhor que ficar como está
-            if (found != null && searchOrientation && (found.first.quarter != current.quarter || found.first.mirror != current.mirror)) {
-                val stay = alignConsensus(pairs.mapNotNull { (t, v) -> autoAlign(t, v, listOf(current.quarter to current.mirror), current) }, FRAMES)
-                if (stay != null && stay.second + 0.08f >= found.second) found = stay
-            }
+            val found = alignFrames(frames, current)
             main.post {
                 aligning = false
-                val f = found
-                if (f == null) message = if (searchOrientation) "Não achei um encaixe em que os quadros concordem. Aponte para algo com contornos quentes e frios (monitor, caneca, janela) e fique parado."
-                    else "Não achei um encaixe confiável: os quadros não concordaram. Mantive o atual. Fique parado, com contornos quentes e frios à vista."
-                else { update(settings.copy(alignment = f.first)); message = "Alinhado (confiança ${(f.second * 100).toInt()}%). Ajuste fino nos controles." }
+                if (found == null) message = "Não achei um encaixe confiável: os quadros não concordaram. Mantive o atual. Fique parado, com contornos quentes e frios à vista."
+                else {
+                    update(settings.copy(alignment = found.first))
+                    val turned = found.first.quarter != current.quarter || found.first.mirror != current.mirror
+                    message = "Alinhado (confiança ${(found.second * 100).toInt()}%)" + (if (turned) ", com giro/espelho corrigidos" else "") + ". Ajuste fino nos controles."
+                }
             }
         }
     }
