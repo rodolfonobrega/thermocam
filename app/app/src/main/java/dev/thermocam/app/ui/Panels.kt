@@ -130,7 +130,8 @@ fun ScalePanel(engine: Engine) {
         Explained("Máxima e mínima mostradas", "Dentro da escala: as miras e os cartões ignoram o que passa dos limites. Alarmes, gráfico e capturas continuam olhando a imagem inteira.") {}
         Chips(listOf(true, false), i.extremesInScale, { if (it) "Só dentro da escala" else "Da imagem inteira" }) { v -> engine.edit { it.copy(extremesInScale = v) } }
     }
-    Title("Faixas prontas")
+    Title("Escalas prontas")
+    Hint("Só definem o mínimo e o máximo da escala de cores (escala Manual). Não mudam material, paleta nem alarmes. Para mudar tudo de uma vez, veja Cenários na aba Mais.")
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((name, lo, hi) in RANGES) AssistChip({
             engine.edit { it.copy(scaleMode = ScaleMode.MANUAL, manualLo = lo, manualHi = hi) }
@@ -334,7 +335,7 @@ fun FusionPanel(engine: Engine, requestCamera: () -> Unit) {
 internal class Preset(val name: String, val what: String, val apply: (Settings) -> Settings)
 
 internal val PRESETS = listOf(
-    Preset("Geral", "Imagem bonita para o dia a dia.") { it.copy(image = ImageOptions(factor = it.image.factor)) },
+    Preset("Geral", "Volta a imagem ao padrão, bonita para o dia a dia.") { it.copy(image = ImageOptions(factor = it.image.factor)) },
     Preset("Elétrica", "Quadros, tomadas e cabos: pontos quentes marcados, escala acompanhando.") {
         it.copy(image = ImageOptions(palette = 0, contrast = Contrast.LINEAR, hotSpots = true, hotSpotDelta = 5f, minSpan = 8f), alarmHigh = true, alarmHighC = 60f)
     },
@@ -347,8 +348,9 @@ internal val PRESETS = listOf(
     Preset("Eletrônica", "Placas: perto, com escala larga.") {
         it.copy(image = ImageOptions(palette = 3, contrast = Contrast.LINEAR, superRes = SuperRes.MULTIFRAME, minSpan = 5f), env = it.env.copy(emissivity = 0.91, distanceM = 0.25))
     },
-    Preset("Noite", "Achar pessoas e animais: forma antes de número.") {
-        it.copy(image = ImageOptions(palette = 1, contrast = Contrast.DETAIL, detail = 0.6f, minSpan = 6f, temporal = 1))
+    Preset("Pessoas e animais", "Corpo à vista: escala de 28 a 40 °C, material pele (0,98) e paleta de formas.") {
+        it.copy(image = ImageOptions(palette = 1, contrast = Contrast.DETAIL, detail = 0.6f, scaleMode = ScaleMode.MANUAL, manualLo = 28f, manualHi = 40f, temporal = 1),
+            env = it.env.copy(emissivity = 0.98))
     },
 )
 
@@ -359,9 +361,15 @@ fun MorePanel(engine: Engine, requestCamera: () -> Unit, openCalibration: () -> 
     val s = engine.settings
     val i = s.image
     val out = engine.scene?.out
-    Title("Modos prontos")
+    Title("Cenários prontos")
+    Hint("Um cenário muda vários ajustes de uma vez (paleta, escala, pontos quentes e, em alguns, material e alarme) e depois lista o que mudou. " +
+        "Os outros botões mudam uma coisa só: \"Escalas prontas\" só a escala, \"Material\" só a emissividade.")
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (p in PRESETS) AssistChip({ engine.update(p.apply(s)); engine.message = p.what }, { Text(p.name) })
+        for (p in PRESETS) AssistChip({ engine.applyScenario(p.name, p.apply) }, { Text(p.name) })
+    }
+    engine.scenarioSummary?.let { text ->
+        Hint(text)
+        TextButton({ engine.undoScenario() }) { Text("Desfazer cenário") }
     }
     UserModes(engine)
     Title("Imagem no tempo")

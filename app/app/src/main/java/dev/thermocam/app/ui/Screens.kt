@@ -83,8 +83,8 @@ fun SettingsPage(engine: Engine, openCalibration: () -> Unit, onBack: () -> Unit
     val env = engine.activeEnvironment
     val out = engine.scene?.out
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 6.dp)) {
-        Group("Material (emissividade)", Icons.Rounded.Texture) {
-            Hint("Quanto a superfície emite calor, de 0 a 1. É o ajuste que mais muda a leitura. Na dúvida, use 0,95. " +
+        Group("Material da superfície (emissividade)", Icons.Rounded.Texture) {
+            Hint("Muda só a temperatura calculada, não as cores nem a escala. Quanto a superfície emite calor, de 0 a 1: é o ajuste que mais muda a leitura. Na dúvida, use 0,95. " +
                 "Metais brilhantes enganam muito: cole um pedaço de fita isolante preta e meça em cima dela com 0,95.")
             Chips(MATERIALS, MATERIALS.firstOrNull { kotlin.math.abs(it.second - env.emissivity) < 0.001 }, { "${it?.first} %.2f".format(it?.second) }) { m ->
                 engine.env { it.copy(emissivity = m!!.second) }

@@ -306,7 +306,35 @@ class Engine(private val context: Context) {
 
     fun saveMode(name: String) { modes = modes.filter { it.name != name } + UserMode(name, settings); modeStore.save(modes) }
     fun deleteMode(m: UserMode) { modes = modes - m; modeStore.save(modes) }
-    fun useMode(m: UserMode) { update(applyMode(settings, m.settings)); message = "Modo ${m.name} aplicado." }
+    fun useMode(m: UserMode) = applyScenario("Cenário ${m.name}") { applyMode(it, m.settings) }
+
+    /** O que o último cenário mudou, para mostrar ao lado do botão de desfazer. */
+    var scenarioSummary by mutableStateOf<String?>(null); private set
+    private var scenarioBefore: Settings? = null
+
+    /** Aplica um cenário (vários ajustes de uma vez), diz o que mudou e guarda o estado anterior para desfazer. */
+    fun applyScenario(name: String, change: (Settings) -> Settings) {
+        val before = settings
+        // a imagem no tempo (reter máximas, diferença...) não faz parte de um cenário
+        val after = change(before).let { it.copy(image = it.image.copy(liveMode = before.image.liveMode)) }
+        scenarioBefore = before
+        update(after)
+        val changes = describeChanges(before, after)
+        scenarioSummary = "$name: " + if (changes.isEmpty()) "nada mudou, já estava assim." else changes.joinToString("; ") + "."
+        message = scenarioSummary
+    }
+
+    fun undoScenario() {
+        val before = scenarioBefore ?: return
+        val now = settings
+        update(now.copy(
+            image = before.image.copy(liveMode = now.image.liveMode),
+            env = now.env.copy(emissivity = before.env.emissivity, distanceM = before.env.distanceM, reflectedC = before.env.reflectedC),
+            alarmHigh = before.alarmHigh, alarmHighC = before.alarmHighC, alarmLow = before.alarmLow, alarmLowC = before.alarmLowC,
+        ))
+        scenarioBefore = null; scenarioSummary = null
+        message = "Cenário desfeito."
+    }
 
     /** °C por minuto de uma série do gráfico nos últimos 30 s, só ao vivo. */
     fun rate(pick: (Sample) -> Float?): Float? {

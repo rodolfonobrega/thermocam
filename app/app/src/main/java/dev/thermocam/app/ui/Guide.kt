@@ -75,7 +75,7 @@ Manual: você escolhe mínimo e máximo (toque no número para digitar).
 Pelas áreas: usa só o que está dentro das áreas desenhadas.
 Em volta do centro: o alvo no centro, com uma folga acima e abaixo.
 
-Faixas prontas: um toque aplica uma escala manual comum (corpo, casa, geladeira, eletrônica, motor...).
+Escalas prontas (aba Escala): um toque aplica só uma escala manual comum (corpo, casa, geladeira, eletrônica, motor...).
 
 Com escala travada, manual ou em volta do centro, "Máxima e mínima mostradas" escolhe: só dentro da escala (as miras e os cartões, que passam a dizer "na escala", ignoram o que passa dos limites e, quando algo passa bem do limite, também o contorno borrado em volta) ou da imagem inteira. Um traço (—) significa que nada cabe na escala. Alarmes, gráfico e captura de recordes continuam olhando a imagem inteira.
 
@@ -125,9 +125,9 @@ Como usar: aponte para algo que aparece nas duas (monitor ligado, caneca quente,
 
 Limites: precisa de luz; como as lentes ficam em lugares diferentes, o encaixe vale para uma distância. Ligue "Usar a câmera frontal" se a térmica apontar para o mesmo lado da selfie."""),
     Topic("As abas", "Aba Mais", """
-Modos prontos: configurações para Geral, Elétrica, Casa e umidade, Procurar aparelhos, Eletrônica e Noite. Alguns mudam também emissividade, distância e alarme.
+Cenários prontos: Geral, Elétrica, Casa e umidade, Procurar aparelhos, Eletrônica e Pessoas e animais. Cada um muda vários ajustes de uma vez (paleta, escala, pontos quentes e, em alguns, emissividade, distância e alarme). Ao aplicar, o app lista o que mudou, e "Desfazer cenário" volta ao que estava antes. Não confunda com "Escalas prontas" (só os limites da escala, na aba Escala) nem com o Material (só a emissividade, em Ajustes): esses mudam uma coisa só.
 
-Meus modos: "+ Salvar atual" guarda a sua combinação de imagem, escala, faixa, material e alarmes com um nome. Toque para aplicar; o ✕ apaga.
+Meus cenários: "+ Salvar atual" guarda a sua combinação de imagem, escala, material e alarmes com um nome. Toque para aplicar; o ✕ apaga.
 
 Imagem no tempo: Reter máximas ou mínimas guarda o extremo de cada pixel; Diferença mostra o que mudou desde a referência. Mantenha a câmera parada. "Recomeçar" toma uma nova referência.
 
@@ -192,9 +192,9 @@ O alvo precisa cobrir pelo menos 3×3 pixels do sensor: chegue perto. Meça de f
 Metal polido e espelho quase só refletem: o que aparece é o calor de outras coisas, inclusive o seu. Vidro e telas emitem bem, mas refletem um pouco, e a térmica não vê através deles. Sol direto cria falsos pontos quentes. Parede úmida aparece mais fria por causa da evaporação."""),
 
     Topic("Usos", "Elétrica", """
-Use o modo Elétrica. Compare peças iguais sob a mesma carga: um disjuntor 10 °C acima do vizinho merece atenção; 30 °C ou mais é urgente. Não toque em nada energizado e chame um profissional."""),
+Use o cenário Elétrica. Compare peças iguais sob a mesma carga: um disjuntor 10 °C acima do vizinho merece atenção; 30 °C ou mais é urgente. Não toque em nada energizado e chame um profissional."""),
     Topic("Usos", "Infiltração e isolamento", """
-Use o modo Casa e umidade. Funciona melhor com diferença de temperatura entre dentro e fora. Manchas frias irregulares podem ser umidade; faixas retas costumam ser vigas ou falhas de isolamento. Confirme com um medidor de umidade."""),
+Use o cenário Casa e umidade. Funciona melhor com diferença de temperatura entre dentro e fora. Manchas frias irregulares podem ser umidade; faixas retas costumam ser vigas ou falhas de isolamento. Confirme com um medidor de umidade."""),
     Topic("Usos", "Condensação e mofo", """
 No fim da aba Faixa, informe a temperatura do ar e a umidade do cômodo, lidas num termômetro com medidor de umidade.
 

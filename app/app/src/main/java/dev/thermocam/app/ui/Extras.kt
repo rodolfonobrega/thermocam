@@ -65,16 +65,17 @@ fun DewSection(engine: Engine) {
 fun UserModes(engine: Engine) {
     var naming by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<UserMode?>(null) }
-    Title("Meus modos")
+    Title("Meus cenários")
+    Hint("Guarda a imagem, a escala, o material e os alarmes de agora com um nome, para voltar depois com um toque.")
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (m in engine.modes) InputChip(false, { engine.useMode(m) }, { Text(m.name) },
-            trailingIcon = { Icon(Icons.Rounded.Close, "Apagar modo", tint = Muted, modifier = Modifier.size(16.dp).clickable { removing = m }) })
+            trailingIcon = { Icon(Icons.Rounded.Close, "Apagar cenário", tint = Muted, modifier = Modifier.size(16.dp).clickable { removing = m }) })
         AssistChip({ naming = true }, { Text("Salvar atual") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(16.dp)) })
     }
-    if (naming) TextDialog("Nome do modo", "", { naming = false }) { if (it.isNotEmpty()) engine.saveMode(it) }
+    if (naming) TextDialog("Nome do cenário", "", { naming = false }) { if (it.isNotEmpty()) engine.saveMode(it) }
     removing?.let { m ->
-        AlertDialog(onDismissRequest = { removing = null }, title = { Text("Apagar o modo ${m.name}?") },
-            confirmButton = { TextButton({ engine.deleteMode(m); removing = null }) { Text("Apagar modo") } },
+        AlertDialog(onDismissRequest = { removing = null }, title = { Text("Apagar o cenário ${m.name}?") },
+            confirmButton = { TextButton({ engine.deleteMode(m); removing = null }) { Text("Apagar cenário") } },
             dismissButton = { TextButton({ removing = null }) { Text("Cancelar") } })
     }
 }

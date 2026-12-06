@@ -281,11 +281,12 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
         Box {
             iconToggle(
                 if (timeActive) Icons.Rounded.History else Icons.Rounded.AutoAwesome,
-                "Modos e imagem no tempo",
+                "Cenários e imagem no tempo",
                 timeActive,
                 tint = if (timeActive) Accent else Color.White,
             ) { modesMenu = true }
             DropdownMenu(modesMenu, { modesMenu = false }) {
+                DropdownMenuItem(text = { Text("Imagem no tempo", fontSize = 12.sp, color = Muted) }, onClick = {}, enabled = false)
                 for (m in LiveMode.entries) {
                     val label = when (m) {
                         LiveMode.NORMAL -> "Tempo: Normal"
@@ -311,6 +312,8 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                     )
                 }
                 HorizontalDivider()
+                HorizontalDivider()
+                DropdownMenuItem(text = { Text("Meus cenários", fontSize = 12.sp, color = Muted) }, onClick = {}, enabled = false)
                 for (m in engine.modes) {
                     DropdownMenuItem(
                         text = { Text(m.name) },
@@ -318,10 +321,11 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                         leadingIcon = { Icon(Icons.Rounded.Star, null, tint = Accent, modifier = Modifier.size(16.dp)) },
                     )
                 }
+                DropdownMenuItem(text = { Text("Cenários prontos", fontSize = 12.sp, color = Muted) }, onClick = {}, enabled = false)
                 for (p in PRESETS) {
                     DropdownMenuItem(
                         text = { Text(p.name) },
-                        onClick = { engine.update(p.apply(s)); engine.message = p.what; modesMenu = false },
+                        onClick = { engine.applyScenario(p.name, p.apply); modesMenu = false },
                     )
                 }
             }
