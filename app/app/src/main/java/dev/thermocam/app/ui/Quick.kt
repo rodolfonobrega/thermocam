@@ -1,5 +1,8 @@
 package dev.thermocam.app.ui
 
+import android.content.Intent
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,8 +22,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -326,7 +332,7 @@ fun SelectedShapeBar(engine: Engine, selectedId: Int?, onDismiss: () -> Unit) {
     val out = engine.scene?.out ?: return
     val st = out.shapes.firstOrNull { it.first.id == selectedId }?.second
     val unit = engine.settings.unit
-    fun f(v: Float) = formatValue(v, out.celsius, out.difference, unit, false)
+    fun f(v: Float, difference: Boolean = out.difference) = formatValue(v, out.celsius, difference, unit, false)
 
     var renaming by remember { mutableStateOf(false) }
     var limiting by remember { mutableStateOf(false) }
@@ -348,7 +354,7 @@ fun SelectedShapeBar(engine: Engine, selectedId: Int?, onDismiss: () -> Unit) {
                 Text(shape.title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Accent, maxLines = 1)
                 if (st != null) {
                     val summary = if (shape.kind == ShapeKind.POINT) f(st.max.value)
-                    else "máx ${f(st.max.value)} · mín ${f(st.min.value)} · méd ${f(st.average)}"
+                    else "máx ${f(st.max.value)} · mín ${f(st.min.value)} · Δ ${f(st.max.value - st.min.value, true)}"
                     Text(summary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, style = tnumStyle(), maxLines = 1)
                 }
             }
@@ -383,6 +389,72 @@ fun SelectedShapeBar(engine: Engine, selectedId: Int?, onDismiss: () -> Unit) {
                 Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 4.dp),
             )
         }
+    }
+}
+
+/** Barra de ações ao rever uma foto ou vídeo salvo na biblioteca. */
+@Composable
+fun ReviewBar(engine: Engine) {
+    val context = LocalContext.current
+    val cap = engine.reviewCapture
+    var annotating by remember { mutableStateOf(false) }
+    var reporting by remember { mutableStateOf(false) }
+    var showingPhoto by remember { mutableStateOf(false) }
+
+    if (annotating && cap != null) {
+        NoteDialog(cap.title, cap.info.optString("note"), { annotating = false }) { title, note ->
+            engine.updateReviewNote(title, note)
+        }
+    }
+    if (reporting) {
+        NoteDialog(cap?.title.orEmpty(), cap?.info?.optString("note").orEmpty(), { reporting = false }) { title, note ->
+            engine.reportScreen(title, note)
+        }
+    }
+    if (showingPhoto && cap != null) {
+        val photo = remember(cap.id) { BitmapFactory.decodeFile(cap.photoFile.path)?.asImageBitmap() }
+        AlertDialog(
+            onDismissRequest = { showingPhoto = false },
+            title = { Text("Foto comum") },
+            text = { if (photo != null) Image(photo, null, Modifier.fillMaxWidth(), contentScale = ContentScale.Fit) },
+            confirmButton = { TextButton({ showingPhoto = false }) { Text("Fechar") } },
+        )
+    }
+
+    @Composable
+    fun action(icon: ImageVector, label: String, tint: Color = Color.White, onClick: () -> Unit) {
+        Column(
+            Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(icon, label, tint = tint, modifier = Modifier.size(20.dp))
+            Text(label, fontSize = 10.sp, color = tint, maxLines = 1)
+        }
+    }
+
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(16.dp)).background(Panel)
+            .border(1.dp, Hairline, RoundedCornerShape(16.dp))
+            .padding(horizontal = 4.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        action(Icons.Rounded.SaveAlt, "Galeria", Accent) { engine.saveCurrentToGallery() }
+        action(Icons.Rounded.Share, "Enviar") {
+            engine.saveCurrentToGallery { uri ->
+                val send = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                context.startActivity(Intent.createChooser(send, "Compartilhar"))
+            }
+        }
+        action(Icons.Rounded.PictureAsPdf, "PDF") { reporting = true }
+        if (cap?.photoFile?.exists() == true) {
+            action(Icons.Rounded.PhotoCamera, "Foto") { showingPhoto = true }
+        }
+        if (cap != null) {
+            action(Icons.Rounded.Edit, "Anotar") { annotating = true }
+        }
+        action(Icons.Rounded.Close, "Fechar", Muted) { engine.closeReview() }
     }
 }
 

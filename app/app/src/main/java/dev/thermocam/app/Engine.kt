@@ -54,6 +54,7 @@ class Engine(private val context: Context) {
     var shapes by mutableStateOf(store.loadShapes()); private set
     var undoShapes by mutableStateOf<List<Shape>?>(null); private set
     var scene by mutableStateOf<Scene?>(null); private set
+    var reviewCapture by mutableStateOf<Capture?>(null); private set
     var source by mutableStateOf(Source.NONE); private set
     var status by mutableStateOf("Plugue a câmera"); private set
     var fps by mutableStateOf(0f); private set
@@ -399,18 +400,29 @@ class Engine(private val context: Context) {
         val frame = runCatching { c.frameFile.readBytes() }.getOrNull()?.takeIf { it.size == FRAME_BYTES }
             ?: run { message = "Captura danificada."; return }
         val serial = c.info.optString("serial").ifEmpty { null }
-        review(frame, library.calibrationFor(serial), environmentFromJson(c.info.optJSONObject("env")), "Revendo captura")
+        reviewCapture = c
+        val title = c.title.ifEmpty { java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.ROOT).format(java.util.Date(c.time)) }
+        review(frame, library.calibrationFor(serial), environmentFromJson(c.info.optJSONObject("env")), title)
         changeShapes(shapesFromJson(c.info.optJSONArray("shapes")))
         if (c.kind == "video") startPlayback(c)
     }
 
     fun closeReview() {
         endPlayback()
+        reviewCapture = null
         reviewing = false; reviewEnv = null; still = null
         changeShapes(store.loadShapes())
         source = Source.NONE; status = "Plugue a câmera"
         if (reader?.isAlive == true) source = Source.LIVE else connect()
         poke()
+    }
+
+    fun updateReviewNote(title: String, note: String) {
+        val c = reviewCapture ?: return
+        library.annotate(c, title, note)
+        reviewCapture = library.capture(c.id)
+        if (title.isNotEmpty()) status = title
+        message = "Anotação salva."
     }
 
     // ---------------- saídas ----------------
@@ -452,6 +464,64 @@ class Engine(private val context: Context) {
     }
 
     fun capture() { tasks.add { latest?.let { saveNow(it, false) } }; synchronized(lock) { lock.notifyAll() } }
+
+    fun saveCurrentToGallery(onUri: ((Uri) -> Unit)? = null) {
+        tasks.add {
+            val s = latest ?: return@add
+            runCatching {
+                val uri = library.exportToGallery(timestampName("termica"), picture(s, quarter))
+                reviewCapture?.let { library.linkGalleryUri(it, uri); main.post { reviewCapture = library.capture(it.id) } }
+                main.post {
+                    if (onUri != null) onUri(uri)
+                    else message = "Salva na galeria (Pictures/ThermoCam)"
+                }
+            }.onFailure { main.post { message = "Não salvou na galeria: ${it.message}" } }
+        }
+        synchronized(lock) { lock.notifyAll() }
+    }
+
+    private fun renderCaptureBitmap(c: Capture): Bitmap? = if (c.kind == "pano") {
+        runCatching { readPlane(c.panoramaFile) }.getOrNull()?.let { panoramaPicture(it, settings) }
+    } else {
+        process(c)?.first?.let { picture(it, quarter) }
+    }
+
+    fun exportCapturesToGallery(list: List<Capture>, onDone: () -> Unit = {}) {
+        if (list.isEmpty()) return
+        thread(name = "galeria") {
+            var saved = 0
+            for (c in list) {
+                val bmp = renderCaptureBitmap(c) ?: continue
+                runCatching {
+                    val uri = library.exportToGallery(c.id, bmp)
+                    library.linkGalleryUri(c, uri)
+                    saved++
+                }
+            }
+            main.post {
+                message = when (saved) {
+                    0 -> "Não consegui enviar para a galeria."
+                    1 -> "Foto enviada para a galeria (Pictures/ThermoCam)"
+                    else -> "$saved fotos enviadas para a galeria"
+                }
+                onDone()
+            }
+        }
+    }
+
+    fun shareCapture(c: Capture, onUri: (Uri) -> Unit) {
+        val existing = c.info.optString("uri")
+        if (existing.isNotEmpty()) { onUri(Uri.parse(existing)); return }
+        thread(name = "compartilhar") {
+            val bmp = renderCaptureBitmap(c)
+            if (bmp == null) { main.post { message = "Captura danificada." }; return@thread }
+            runCatching {
+                val uri = library.exportToGallery(c.id, bmp)
+                library.linkGalleryUri(c, uri)
+                main.post { onUri(uri) }
+            }.onFailure { main.post { message = "Não consegui compartilhar: ${it.message}" } }
+        }
+    }
 
     fun toggleRecording() {
         if (recordingSeconds >= 0) { stopRecording(); return }

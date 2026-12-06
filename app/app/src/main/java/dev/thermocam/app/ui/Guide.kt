@@ -220,9 +220,9 @@ Vários quadros: combina quadros deslocados pelo tremor da mão e recupera algum
     Topic("Referência", "Fotos, vídeos e biblioteca", """
 Fotos vão para a Biblioteca e, se quiser, para a galeria (Pictures/ThermoCam). Os botões de volume também fotografam (dá para desligar em Ajustes). Vídeos MP4 ficam em Movies/ThermoCam. Planilhas e relatórios em Download/ThermoCam.
 
-A Biblioteca guarda os dados brutos: abra uma captura para medir outros pontos, trocar paleta, escala ou emissividade. Feche pelo botão "fechar captura".
+A Biblioteca guarda os dados brutos: abra uma captura para medir outros pontos, trocar paleta, escala ou emissividade. Com a foto aberta, a barra de baixo muda para ações diretas: Galeria, Enviar, PDF, Foto comum (quando houver), Anotar e Fechar.
 
-No menu ⋮ de cada captura: Nome e anotação, Relatório PDF, Ver foto comum, Compartilhar imagem e Apagar. As opções dependem do tipo de captura.
+Na grade da Biblioteca, segure o dedo sobre qualquer imagem para selecionar várias: dá para enviar todas para a galeria, comparar 2 fotos ou apagar em lote. Um ícone verde pequeno na data indica que a foto já foi enviada para a galeria. No menu ⋮ de cada captura também há "Enviar para a galeria" e "Compartilhar imagem" a qualquer momento.
 
 Foto comum junto: ligue em Mais > Guardar também a foto comum. A câmera do celular fica ligada enquanto a opção estiver ativa."""),
     Topic("Referência", "Atalhos na tela da câmera", """

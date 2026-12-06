@@ -209,7 +209,7 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                             SelectedShapeBar(engine, selectedId) { selectedId = null }
                             QuickBar(engine, tool, selectedId, { tool = it }, { selectedId = it }, actions.requestCamera)
                         }
-                        Shutter(engine)
+                        if (engine.source == Source.REVIEW) ReviewBar(engine) else Shutter(engine)
                         TabBar(tab, selectTab)
                     }
                 } else Column(Modifier.fillMaxSize()) {
@@ -221,7 +221,7 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                         if (tab == null) {
                             SelectedShapeBar(engine, selectedId) { selectedId = null }
                             QuickBar(engine, tool, selectedId, { tool = it }, { selectedId = it }, actions.requestCamera)
-                            Shutter(engine)
+                            if (engine.source == Source.REVIEW) ReviewBar(engine) else Shutter(engine)
                         } else panel(Modifier.height(panelHeight).fillMaxWidth())
                         TabBar(tab, selectTab)
                     }

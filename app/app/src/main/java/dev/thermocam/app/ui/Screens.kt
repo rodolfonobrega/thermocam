@@ -4,10 +4,13 @@ import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -27,8 +30,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -145,9 +150,11 @@ fun SettingsPage(engine: Engine, openCalibration: () -> Unit, onBack: () -> Unit
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (Capture) -> Unit, onBack: () -> Unit) = Page("Biblioteca", onBack) {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     var items by remember { mutableStateOf(engine.library.list()) }
     var removing by remember { mutableStateOf<Capture?>(null) }
     var removingMany by remember { mutableStateOf(false) }
@@ -166,13 +173,36 @@ fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (
         }
     }
     if (items.isNotEmpty()) Row(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (selecting) {
             Text("${selectedIds.size} sel.", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Accent, style = tnumStyle())
-            Spacer(Modifier.weight(1f))
+            OutlinedButton({
+                val picked = items.filter { it.id in selectedIds }
+                engine.exportCapturesToGallery(picked) {
+                    items = engine.library.list()
+                    selecting = false
+                    selectedIds = emptySet()
+                }
+            }, enabled = selectedIds.isNotEmpty()) {
+                Icon(Icons.Rounded.SaveAlt, null, tint = if (selectedIds.isNotEmpty()) Accent else Muted, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Galeria", color = if (selectedIds.isNotEmpty()) Accent else Muted)
+            }
+            val selectedPhotos = items.filter { it.id in selectedIds && it.kind.isEmpty() }
+            if (selectedIds.size == 2 && selectedPhotos.size == 2) {
+                OutlinedButton({
+                    val a = selectedPhotos[0]; val b = selectedPhotos[1]
+                    selecting = false; selectedIds = emptySet()
+                    if (a.time <= b.time) compare(a, b) else compare(b, a)
+                }) {
+                    Icon(Icons.Rounded.Compare, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Comparar")
+                }
+            }
             OutlinedButton({ selectedIds = if (selectedIds.size == items.size) emptySet() else items.map { it.id }.toSet() }) {
                 Text(if (selectedIds.size == items.size) "Nenhuma" else "Todas")
             }
@@ -220,16 +250,24 @@ fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (
             Column(
                 Modifier.clip(RoundedCornerShape(14.dp)).background(if (isFirst || isSelected) Card else Panel)
                     .border(if (isFirst || isSelected) 2.dp else 1.dp, if (isFirst || isSelected) Accent else Hairline, RoundedCornerShape(14.dp))
-                    .clickable {
-                        if (selecting) {
-                            selectedIds = if (c.id in selectedIds) selectedIds - c.id else selectedIds + c.id
-                        } else if (!picking) {
-                            if (c.kind == "pano") panorama(c) else { engine.open(c); onBack() }
-                        } else if (c.kind.isEmpty()) {
-                            val a = first
-                            if (a == null) first = c else if (a.id != c.id) { picking = false; first = null; if (a.time <= c.time) compare(a, c) else compare(c, a) }
-                        }
-                    },
+                    .combinedClickable(
+                        onClick = {
+                            if (selecting) {
+                                selectedIds = if (c.id in selectedIds) selectedIds - c.id else selectedIds + c.id
+                            } else if (!picking) {
+                                if (c.kind == "pano") panorama(c) else { engine.open(c); onBack() }
+                            } else if (c.kind.isEmpty()) {
+                                val a = first
+                                if (a == null) first = c else if (a.id != c.id) { picking = false; first = null; if (a.time <= c.time) compare(a, c) else compare(c, a) }
+                            }
+                        },
+                        onLongClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            picking = false; first = null
+                            selecting = true
+                            selectedIds = selectedIds + c.id
+                        },
+                    ),
             ) {
                 Box(Modifier.fillMaxWidth().aspectRatio(0.8f)) {
                     if (image != null) Image(image, c.id, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -269,8 +307,13 @@ fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(start = 10.dp, top = 6.dp, bottom = 6.dp)) {
                         if (c.title.isNotEmpty()) Text(c.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                        Text(SimpleDateFormat("dd/MM HH:mm", Locale.ROOT).format(java.util.Date(c.time)),
-                            fontSize = 11.sp, color = Muted, style = tnumStyle())
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(SimpleDateFormat("dd/MM HH:mm", Locale.ROOT).format(java.util.Date(c.time)),
+                                fontSize = 11.sp, color = Muted, style = tnumStyle())
+                            if (c.info.optString("uri").isNotEmpty()) {
+                                Icon(Icons.Rounded.PhotoLibrary, "Na galeria", tint = Good, modifier = Modifier.size(11.dp))
+                            }
+                        }
                     }
                     var menu by remember { mutableStateOf(false) }
                     Box {
@@ -282,14 +325,19 @@ fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (
                                     onClick = { menu = false; action() },
                                     leadingIcon = { Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp)) },
                                 )
+                            item("Enviar para a galeria", Icons.Rounded.SaveAlt, Accent) {
+                                engine.exportCapturesToGallery(listOf(c)) { items = engine.library.list() }
+                            }
+                            item("Compartilhar imagem", Icons.Rounded.Share) {
+                                engine.shareCapture(c) { uri ->
+                                    items = engine.library.list()
+                                    val send = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    context.startActivity(Intent.createChooser(send, "Compartilhar"))
+                                }
+                            }
                             item("Nome e anotação", Icons.Rounded.Edit) { editing = c }
                             if (c.kind.isEmpty()) item("Relatório PDF", Icons.Rounded.PictureAsPdf) { engine.reportCapture(c) }
                             if (c.photoFile.exists()) item("Ver foto comum", Icons.Rounded.PhotoCamera) { showing = c }
-                            val uri = c.info.optString("uri")
-                            if (uri.isNotEmpty()) item("Compartilhar imagem", Icons.Rounded.Share) {
-                                val send = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, Uri.parse(uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                context.startActivity(Intent.createChooser(send, "Compartilhar"))
-                            }
                             item("Apagar", Icons.Rounded.DeleteOutline, Hot) { removing = c }
                         }
                     }

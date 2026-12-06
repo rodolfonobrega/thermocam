@@ -55,6 +55,16 @@ class Library(private val context: Context) {
         c.infoFile.writeText(info.toString())
     }
 
+    fun linkGalleryUri(c: Capture, uri: Uri) {
+        val info = JSONObject(c.info.toString()).put("uri", uri.toString())
+        c.infoFile.writeText(info.toString())
+    }
+
+    fun exportToGallery(name: String, picture: Bitmap): Uri =
+        publish("$name.png", "image/png", "Pictures/ThermoCam", MediaStore.Images.Media.EXTERNAL_CONTENT_URI) {
+            picture.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+
     fun delete(c: Capture) { c.frameFile.delete(); c.infoFile.delete(); c.thumbnail.delete(); c.photoFile.delete(); c.videoFile.delete(); c.panoramaFile.delete() }
 
     fun savePhoto(id: String, photo: Bitmap, toGallery: Boolean) {
