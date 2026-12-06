@@ -107,26 +107,39 @@ fun alignFrames(frames: List<Pair<Plane, Plane>>, current: Alignment, orientatio
 
 fun alignmentScore(thermal: Plane, visible: Plane, a: Alignment): Float? = EdgeMatch.of(thermal, visible, 1)?.score(a)
 
+const val MAX_SCALE = 3.1f
+
+/** Os melhores [n] pontos que não são vizinhos uns dos outros (mesma orientação, longe em zoom ou deslocamento). */
+fun distinctPeaks(sorted: List<Pair<Alignment, Float>>, n: Int): List<Pair<Alignment, Float>> {
+    val out = ArrayList<Pair<Alignment, Float>>()
+    for (c in sorted) {
+        val a = c.first
+        if (out.none { (b, _) -> a.quarter == b.quarter && a.mirror == b.mirror && abs(a.dx - b.dx) < 18f && abs(a.dy - b.dy) < 18f && a.scale / b.scale in 0.88f..1.14f }) out += c
+        if (out.size == n) break
+    }
+    return out
+}
+
 fun autoAlign(thermal: Plane, visible: Plane, orientations: List<Pair<Int, Boolean>> = ALL_ORIENTATIONS, start: Alignment? = null, minScore: Float = 0.12f): Pair<Alignment, Float>? {
     val coarse = EdgeMatch.of(thermal, visible, 3) ?: return null
     val fine = EdgeMatch.of(thermal, visible, 1) ?: return null
     val candidates = ArrayList<Pair<Alignment, Float>>()
     for ((quarter, mirror) in orientations) {
-        var best = Alignment(quarter, mirror) to -2f
+        val grid = ArrayList<Pair<Alignment, Float>>()
         var scale = 0.9f
-        while (scale <= 2.4f) {
+        while (scale <= MAX_SCALE) {
             for (dy in -48..48 step 6) for (dx in -64..64 step 6) {
                 val a = Alignment(quarter, mirror, scale, dx.toFloat(), dy.toFloat())
-                val s = coarse.score(a)
-                if (s > best.second) best = a to s
+                grid += a to coarse.score(a)
             }
             scale *= 1.09f
         }
-        candidates += best
+        // vários picos distintos por orientação: o melhor da grade nem sempre é o encaixe certo
+        for (c in distinctPeaks(grid.sortedByDescending { it.second }, 3)) candidates += c
     }
-    var winner: Pair<Alignment, Float>? = null
     if (start != null && (start.quarter to start.mirror) in orientations) candidates += start to coarse.score(start)
-    for ((seed, _) in candidates.sortedByDescending { it.second }.take(3)) {
+    var winner: Pair<Alignment, Float>? = null
+    for ((seed, _) in distinctPeaks(candidates.sortedByDescending { it.second }, 5)) {
         var best = seed
         for (match in listOf(coarse, fine)) {
             var value = match.score(best)
@@ -138,6 +151,7 @@ fun autoAlign(thermal: Plane, visible: Plane, orientations: List<Pair<Int, Boole
                     improved = false
                     for (c in listOf(best.copy(dx = best.dx + move), best.copy(dx = best.dx - move), best.copy(dy = best.dy + move),
                         best.copy(dy = best.dy - move), best.copy(scale = best.scale * (1 + zoom)), best.copy(scale = best.scale / (1 + zoom)))) {
+                        if (c.scale !in 0.5f..MAX_SCALE || abs(c.dx) > 70f || abs(c.dy) > 56f) continue
                         val s = match.score(c)
                         if (s > value + 1e-5f) { best = c; value = s; improved = true }
                     }

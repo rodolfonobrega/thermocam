@@ -313,7 +313,7 @@ fun FusionPanel(engine: Engine, requestCamera: () -> Unit) {
     Hint("Grava 1 par por segundo (até 30) das duas câmeras e do alinhamento atual, só no celular, para eu analisar no PC. Aponte para objetos, sem pessoas.")
     val a = s.alignment
     fun set(v: dev.thermocam.app.core.Alignment) = engine.update(s.copy(alignment = v))
-    Knob("Zoom", a.scale, 0.6f..2.8f, "%.2f×".format(a.scale)) { set(a.copy(scale = it)) }
+    Knob("Zoom", a.scale, 0.6f..3.1f, "%.2f×".format(a.scale)) { set(a.copy(scale = it)) }
     Knob("Horizontal do sensor", a.dx, -100f..100f, "%.0f".format(a.dx)) { set(a.copy(dx = it)) }
     Knob("Vertical do sensor", a.dy, -100f..100f, "%.0f".format(a.dy)) { set(a.copy(dy = it)) }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
