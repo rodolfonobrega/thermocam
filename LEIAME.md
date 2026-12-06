@@ -4,7 +4,7 @@ App Android próprio para a câmera térmica USB (UVC, 14260:258), no lugar do T
 Sem bibliotecas do fabricante e sem permissão de internet. A única gravação na câmera é a da calibração
 automática, e só depois que você tocar no atalho dela.
 
-- `ThermoCam-0.7.apk` — versão atual (versões e backups anteriores apagados em 2026-12-05, a pedido; o histórico do código agora fica no git local, a partir da tag `v0.6`)
+- `ThermoCam-1.0.apk` — versão atual (versões e backups anteriores apagados em 2026-12-05, a pedido; o histórico do código agora fica no git local, a partir da tag `v0.6`)
 - `app/` — código (Kotlin + Jetpack Compose)
 - `analysis/` — engenharia reversa e validação da temperatura (`temperatura.md`)
 - `app-teste/` — app de diagnóstico do início do projeto; desinstalado do celular (arquivos dele em `analysis/teste-app-dados-final/`)
@@ -42,7 +42,7 @@ Ficaram de fora de propósito os que exigem comandos do fabricante (faixa alta, 
 - Vídeo radiométrico: botões que levam ao instante mais quente e ao mais frio.
 Visto no celular: opção de escala, foto de partida dos recordes, foto da faixa (uma vez), salto para a máxima do vídeo. Recorde novo por aquecimento real: só testado no PC.
 
-## Novo na 0.7
+## Novo na 1.0
 - Atalho de calibração automática (liga/desliga o estalo do obturador). A câmera volta ligada ao ser
   plugada; o app reaplica a escolha a cada conexão. Antes do primeiro toque, não envia nada.
   Protocolo em `analysis/protocolo.md`.
