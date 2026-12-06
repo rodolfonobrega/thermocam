@@ -336,8 +336,23 @@ class Engine(private val context: Context) {
     private fun syncVisible() {
         visible.mode = current.fusion
         if (active && (current.fusion != Fusion.OFF || keepPhoto) && context.checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED)
-            visible.start(current.frontCamera)
+            visible.start(current.frontCamera, current.lens)
         else if (visible.running) visible.stop()
+    }
+
+    /** Lentes traseiras do celular, lidas uma vez. */
+    val lenses: List<Lens> by lazy { VisibleCamera.lenses(context) }
+    fun currentLens(): Lens? = lenses.firstOrNull { it.key == settings.lens } ?: lenses.firstOrNull { it.isDefault }
+
+    /** Troca a lente da fusão guardando o alinhamento da anterior; numa lente nova, parte do zoom proporcional. */
+    fun chooseLens(lens: Lens) {
+        val old = currentLens() ?: return
+        if (old.key == lens.key) return
+        val s = settings
+        val saved = s.lensAlignments + (old.key to s.alignment)
+        val a = saved[lens.key] ?: s.alignment.copy(scale = s.alignment.scale * old.focalOverWidth / lens.focalOverWidth, dx = 0f, dy = 0f)
+        update(s.copy(lens = if (lens.isDefault) null else lens.key, alignment = a, lensAlignments = saved))
+        message = "Lente ${lens.label}. Alinhe de novo se precisar: cada lente guarda o seu alinhamento."
     }
 
     fun autoAlignFusion() {

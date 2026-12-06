@@ -117,6 +117,8 @@ Contornos: só as bordas, em branco.
 Mistura: as duas imagens sobrepostas.
 Cortina: térmica de um lado, foto do outro.
 
+Lente do celular: se o celular tem mais de uma lente traseira, escolha qual usar (cada lente guarda o próprio alinhamento).
+
 Alinhar automaticamente: as duas lentes ficam em lugares diferentes e têm zoom diferente, então de início as imagens não caem uma em cima da outra. O botão compara os contornos das duas e procura sozinho o giro, o zoom e o deslocamento que fazem eles coincidirem.
 
 Como usar: aponte para algo que aparece nas duas (monitor ligado, caneca quente, sua mão), na distância em que vai usar, com luz, segure firme e toque no botão. Se não ficar bom, ajuste Zoom, Horizontal do sensor, Vertical do sensor, ou use Girar foto e Espelhar foto.

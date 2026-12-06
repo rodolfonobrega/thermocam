@@ -24,6 +24,12 @@ private const val H = 480
 
 class VisibleImage(val bitmap: Bitmap, val mode: Fusion)
 
+/** Uma lente traseira do celular. [focalOverWidth] = distância focal / largura do sensor (zoom relativo). */
+class Lens(
+    val key: String, val label: String, val cameraId: String, val physicalId: String?,
+    val fov: Int, val focalOverWidth: Float, val orientation: Int, val isDefault: Boolean,
+)
+
 /** Câmera comum do celular, usada na sobreposição. As imagens não são gravadas nem enviadas a lugar nenhum. */
 class VisibleCamera(private val context: Context, private val onError: (String) -> Unit) {
     @Volatile var mode = Fusion.OFF
@@ -53,11 +59,47 @@ class VisibleCamera(private val context: Context, private val onError: (String) 
     /** Cópia da luminosidade atual, para o alinhamento automático. */
     fun luminance(): Plane? = if (latest == null) null else synchronized(luma) { Plane(W, H, FloatArray(W * H) { luma[it].toFloat() }) }
 
+    companion object {
+        /** Lentes traseiras do celular (só leitura das características, não abre câmera nenhuma). Vazio se não der. */
+        fun lenses(context: Context): List<Lens> = runCatching {
+            val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            class Found(val id: String, val physical: String?, val focal: Float, val width: Float, val orientation: Int)
+            val found = mutableListOf<Found>()
+            fun add(id: String, physical: String?, c: CameraCharacteristics) {
+                val focal = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: return
+                val width = c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)?.width ?: return
+                if (focal <= 0f || width <= 0f) return
+                if (found.none { abs(it.focal - focal) < 0.05f && abs(it.width - width) < 0.05f })
+                    found += Found(id, physical, focal, width, c.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90)
+            }
+            val back = manager.cameraIdList.filter { manager.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK }
+            for (id in back) add(id, null, manager.getCameraCharacteristics(id))
+            for (id in back) for (p in manager.getCameraCharacteristics(id).physicalCameraIds)
+                runCatching { add(id, p, manager.getCameraCharacteristics(p)) }
+            val main = found.firstOrNull() ?: return emptyList()
+            val mainRatio = main.focal / main.width
+            found.sortedBy { it.focal / it.width }.map { f ->
+                val ratio = f.focal / f.width
+                val fov = Math.round(Math.toDegrees(2 * Math.atan(1.0 / (2 * ratio))).toFloat())
+                val kind = when {
+                    f === main -> "Principal"
+                    ratio < mainRatio * 0.7f -> "Ultra-angular"
+                    ratio > mainRatio * 1.4f -> "Tele"
+                    else -> "Outra"
+                }
+                Lens("%.2f mm".format(f.focal), "$kind · $fov°", f.id, f.physical, fov, ratio, f.orientation, f === main)
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private var lensKey: String? = null
+
     @SuppressLint("MissingPermission")
-    fun start(useFront: Boolean) {
-        if (thread != null && front == useFront) return
+    fun start(useFront: Boolean, lens: String? = null) {
+        if (thread != null && front == useFront && lensKey == lens) return
         stop()
         front = useFront
+        lensKey = lens
         val t = HandlerThread("visivel").apply { start() }
         thread = t
         val handler = Handler(t.looper)
@@ -66,9 +108,11 @@ class VisibleCamera(private val context: Context, private val onError: (String) 
             val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
             val wanted = if (useFront) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
             // só câmeras do próprio celular (a térmica pode aparecer como externa)
-            val id = manager.cameraIdList.firstOrNull { manager.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == wanted }
+            val chosen = if (useFront || lens == null) null else lenses(context).firstOrNull { it.key == lens && !it.isDefault }
+            val id = chosen?.cameraId ?: manager.cameraIdList.firstOrNull { manager.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == wanted }
                 ?: return fail("O celular não tem essa câmera.")
-            orientation = manager.getCameraCharacteristics(id).get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+            val physical = chosen?.physicalId
+            orientation = chosen?.orientation ?: manager.getCameraCharacteristics(id).get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
             val r = ImageReader.newInstance(W, H, ImageFormat.YUV_420_888, 3)
             reader = r
             r.setOnImageAvailableListener({ source ->
@@ -86,7 +130,7 @@ class VisibleCamera(private val context: Context, private val onError: (String) 
                         }.build()
                         val executor = Executor { handler.post(it) }
                         camera.createCaptureSession(SessionConfiguration(SessionConfiguration.SESSION_REGULAR,
-                            listOf(OutputConfiguration(r.surface)), executor, object : CameraCaptureSession.StateCallback() {
+                            listOf(OutputConfiguration(r.surface).also { if (physical != null) it.setPhysicalCameraId(physical) }), executor, object : CameraCaptureSession.StateCallback() {
                                 override fun onConfigured(session: CameraCaptureSession) {
                                     runCatching { session.setRepeatingRequest(request, null, handler) }
                                 }

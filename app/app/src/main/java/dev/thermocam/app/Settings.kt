@@ -31,6 +31,10 @@ data class Settings(
     val split: Float = 0.5f,
     val frontCamera: Boolean = false,
     val alignment: Alignment = Alignment(),
+    /** lente traseira usada na fusão (chave de [Lens]); null = a principal */
+    val lens: String? = null,
+    /** alinhamento de cada lente que já foi usada, para voltar a ela sem refazer */
+    val lensAlignments: Map<String, Alignment> = emptyMap(),
     val timelapseSeconds: Int = 10,
     val saveToGallery: Boolean = true,
     val scalePosition: ScalePosition = ScalePosition.BOTTOM,
@@ -144,6 +148,9 @@ fun Settings.toJson(): JSONObject {
         .put("fusionStrength", fusionStrength.toDouble()).put("split", split.toDouble()).put("front", frontCamera)
         .put("align", JSONObject().put("quarter", alignment.quarter).put("mirror", alignment.mirror)
             .put("scale", alignment.scale.toDouble()).put("dx", alignment.dx.toDouble()).put("dy", alignment.dy.toDouble()))
+        .put("lens", lens ?: JSONObject.NULL)
+        .put("lensAlign", JSONObject().apply { for ((k, v) in lensAlignments) put(k, JSONObject().put("quarter", v.quarter).put("mirror", v.mirror)
+            .put("scale", v.scale.toDouble()).put("dx", v.dx.toDouble()).put("dy", v.dy.toDouble())) })
         .put("roomTemp", roomTempC?.toDouble() ?: JSONObject.NULL).put("roomHumidity", roomHumidity ?: JSONObject.NULL)
         .put("volumeShutter", volumeShutter).put("rawFps", rawFps).put("recordHigh", recordHigh).put("recordLow", recordLow).put("recordStep", recordStep.toDouble()).put("recordInShapes", recordInShapes)
         .put("alarmDelta", alarmDelta).put("alarmDeltaC", alarmDeltaC.toDouble()).put("alarmAction", alarmAction.name).put("alarmVideo", alarmVideoSeconds)
@@ -181,6 +188,13 @@ fun settingsFromJson(o: JSONObject): Settings {
         alignment = Alignment(a.optInt("quarter", d.alignment.quarter), a.optBoolean("mirror"),
             a.f("scale", d.alignment.scale), a.f("dx", 0f), a.f("dy", 0f)),
         autoCalibration = if (o.isNull("autoCalibration")) null else o.optBoolean("autoCalibration"),
+        lens = if (o.isNull("lens")) null else o.optString("lens"),
+        lensAlignments = o.optJSONObject("lensAlign")?.let { m ->
+            m.keys().asSequence().mapNotNull { k -> runCatching {
+                val x = m.getJSONObject(k)
+                k to Alignment(x.optInt("quarter"), x.optBoolean("mirror"), x.f("scale", d.alignment.scale), x.f("dx", 0f), x.f("dy", 0f))
+            }.getOrNull() }.toMap()
+        } ?: emptyMap(),
         timelapseSeconds = o.optInt("timelapse", d.timelapseSeconds), saveToGallery = o.optBoolean("gallery", true),
         scalePosition = o.pick("scalePosition", d.scalePosition),
         roomTempC = if (o.isNull("roomTemp")) null else o.optDouble("roomTemp").toFloat(),

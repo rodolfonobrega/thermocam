@@ -292,6 +292,12 @@ fun FusionPanel(engine: Engine, requestCamera: () -> Unit) {
         Fusion.SPLIT -> "Térmica de um lado, foto do outro. Arraste na imagem (ferramenta Mover)."
     })
     if (s.fusion == Fusion.OFF) return
+    val lenses = engine.lenses
+    if (lenses.size > 1 && !s.frontCamera) {
+        Title("Lente do celular")
+        Chips(lenses, engine.currentLens(), { it?.label ?: "" }) { it?.let(engine::chooseLens) }
+        Hint("Experimente cada uma na mesma cena e distância. A que tem campo de visão mais parecido com o da térmica deixa menos zoom para corrigir.")
+    }
     if (s.fusion != Fusion.SPLIT) Knob("Intensidade", s.fusionStrength, 0.1f..1f, "${(s.fusionStrength * 100).toInt()}%") { engine.update(s.copy(fusionStrength = it)) }
     Button({ engine.autoAlignFusion() }, enabled = !engine.aligning, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Icon(Icons.Rounded.AutoFixHigh, null, Modifier.size(18.dp))
