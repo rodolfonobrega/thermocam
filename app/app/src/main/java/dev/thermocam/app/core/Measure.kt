@@ -81,7 +81,15 @@ object Measure {
      * bem do limite não conta, senão a "máxima" seria sempre o contorno do objeto quente que ficou de
      * fora. O que passa só um pouco não apaga a vizinhança: o próprio objeto continua valendo.
      */
-    fun within(p: Plane, lo: Float, hi: Float): Pair<Reading?, Reading?> {
+    /** Última posição escolhida de cada extremo, para a marca não pular entre pixels praticamente iguais. */
+    class Hold { var high: Reading? = null; var low: Reading? = null; fun clear() { high = null; low = null } }
+
+    /**
+     * Com [hold], a marca fica onde estava enquanto esse pixel ainda cabe na escala e vale quase o mesmo
+     * (até [tolerance]) que o melhor candidato. Sem isso, uma escala que corta uma região contínua, ou
+     * uma parede cheia de pixels iguais, faz o extremo saltar de lugar a cada quadro por causa do ruído.
+     */
+    fun within(p: Plane, lo: Float, hi: Float, hold: Hold? = null, tolerance: Float = 0f): Pair<Reading?, Reading?> {
         val margin = max(2f, (hi - lo) * 0.15f)
         fun best(high: Boolean): Reading? {
             val outside = Plane(p.w, p.h, FloatArray(p.v.size) { if (if (high) p.v[it] > hi + margin else p.v[it] < lo - margin) 1f else 0f })
@@ -92,9 +100,16 @@ object Measure {
                 if (v < lo || v > hi || near.v[i] > 0.01f) continue
                 if (at < 0 || (if (high) v > p.v[at] else v < p.v[at])) at = i
             }
+            val previous = if (high) hold?.high else hold?.low
+            if (previous != null && at >= 0 && previous.x in 0 until p.w && previous.y in 0 until p.h) {
+                val k = previous.y * p.w + previous.x
+                if (p.v[k] >= lo - tolerance && p.v[k] <= hi + tolerance && near.v[k] <= 0.01f && abs(p.v[k] - p.v[at]) <= tolerance) at = k
+            }
             return if (at < 0) null else Reading(at % p.w, at / p.w, p.v[at])
         }
-        return best(true) to best(false)
+        val result = best(true) to best(false)
+        if (hold != null) { hold.high = result.first; hold.low = result.second }
+        return result
     }
 
     fun of(p: Plane, s: Shape): Stats? = when (s.kind) {

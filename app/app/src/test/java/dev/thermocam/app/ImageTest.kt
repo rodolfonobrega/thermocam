@@ -244,6 +244,32 @@ class ImageTest {
         assertEquals(34.8f, Measure.within(q, 20f, 35f).first!!.value, 0f)
     }
 
+    @Test fun extremesDoNotJumpWhenTheScaleCutsAContinuousRegion() {
+        // escala fixa começando acima do mínimo real: o mínimo "dentro da escala" fica numa linha de pixels quase iguais
+        val noise = Random(7)
+        fun frame() = Plane(256, 192, FloatArray(PIXELS) { 20f + (it % 256) * 0.08f + noise.nextGaussian().toFloat() * 0.12f })
+        fun places(hold: Measure.Hold?): Int {
+            val seen = HashSet<Pair<Int, Int>>()
+            repeat(40) { Measure.within(frame(), 25f, 45f, hold, 0.4f).second?.let { seen += it.x to it.y } }
+            return seen.size
+        }
+        val without = places(null)
+        val with = places(Measure.Hold())
+        println("posições do mínimo em 40 quadros: sem retenção $without, com $with")
+        assertTrue(without > 10)
+        assertTrue(with <= 3)
+    }
+
+    @Test fun heldExtremeFollowsTheObjectWhenItReallyMoves() {
+        val hold = Measure.Hold()
+        fun frame(x: Int) = Plane(256, 192, FloatArray(PIXELS) { 22f }).also { it.v[100 * 256 + x] = 30f }
+        assertEquals(60, Measure.within(frame(60), 20f, 40f, hold, 0.4f).first!!.x)
+        assertEquals(61, Measure.within(frame(61), 20f, 40f, hold, 0.4f).first!!.x)
+        // um pico claramente maior em outro lugar toma a marca
+        val p = frame(61).also { it.v[50 * 256 + 10] = 33f }
+        assertEquals(10, Measure.within(p, 20f, 40f, hold, 0.4f).first!!.x)
+    }
+
     @Test fun recordsNeedToHoldAndBeatTheStep() {
         val hunt = RecordHunt(high = true, low = false)
         var now = 0L

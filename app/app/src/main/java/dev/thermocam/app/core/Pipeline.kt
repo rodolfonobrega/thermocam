@@ -43,6 +43,8 @@ data class ImageOptions(
     val hotSpotDelta: Float = 1.5f,
     /** com escala fixa, máxima e mínima mostradas só consideram o que cabe nela */
     val extremesInScale: Boolean = true,
+    /** quanto (°C) o ponto mais quente/frio pode ficar atrás do melhor candidato antes de pular; 0 desliga */
+    val markTolerance: Float = 0.4f,
 )
 
 class Output(
@@ -76,6 +78,7 @@ class Pipeline {
     private val multi = MultiFrame()
     private val scaler = Scaler()
     private var lockLo = Float.NaN
+    private val extremeHold = Measure.Hold()
     private var lockHi = Float.NaN
     private var smoothLo = Float.NaN
     private var smoothHi = Float.NaN
@@ -93,7 +96,7 @@ class Pipeline {
 
     fun reset() {
         lastFrame = null; temporal.reset(); multi.reset(); held = null; reference = null
-        lockLo = Float.NaN; smoothLo = Float.NaN; tableKey = null; table = null; lastMeta = null
+        lockLo = Float.NaN; smoothLo = Float.NaN; tableKey = null; table = null; lastMeta = null; extremeHold.clear()
     }
 
     /** Reinicia o pico/mínimo e toma o próximo quadro como nova referência da diferença. */
@@ -204,8 +207,8 @@ class Pipeline {
                 if (areas.isEmpty()) stats.max to stats.min
                 else areas.maxBy { it.second.max.value }.second.max to areas.minBy { it.second.min.value }.second.min
             }
-            limited -> Measure.within(values, lo, lo + span)
-            else -> stats.max to stats.min
+            limited -> Measure.within(values, lo, lo + span, extremeHold, o.markTolerance * (if (celsius) 1f else 10f))
+            else -> { extremeHold.clear(); stats.max to stats.min }
         }
 
         // ---- curva de contraste (valor -> 0..1) ----
