@@ -396,7 +396,7 @@ class Engine(private val context: Context) {
 
     /**
      * Olha [FRAMES] quadros em cerca de 1 s, alinha cada um partindo do encaixe atual e só aceita se a
-     * maioria concordar. Prefere manter giro e espelhamento; só os troca se nessa orientação não houver encaixe.
+     * maioria concordar. Giro e espelhamento não são procurados: ficam fixos.
      */
     fun autoAlignFusion() {
         if (latest == null || visible.luminance() == null) { message = "Ligue a sobreposição primeiro."; return }
@@ -409,14 +409,16 @@ class Engine(private val context: Context) {
                 if (s != null && picture != null) frames += s.out.values.copy() to picture
                 if (i < FRAMES - 1) Thread.sleep(250)
             }
-            val found = alignFrames(frames, current)
+            // traseira: orientação fixa (giro 0, sem espelho); a frontal mantém a que estiver
+            val orientation = if (settings.frontCamera) current.quarter to current.mirror else 0 to false
+            val found = alignFrames(frames, current, orientation)
             main.post {
                 aligning = false
                 if (found == null) message = "Não achei um encaixe confiável: os quadros não concordaram. Mantive o atual. Fique parado, com contornos quentes e frios à vista."
                 else {
                     update(settings.copy(alignment = found.first))
                     val turned = found.first.quarter != current.quarter || found.first.mirror != current.mirror
-                    message = "Alinhado (confiança ${(found.second * 100).toInt()}%)" + (if (turned) ", com giro/espelho corrigidos" else "") + ". Ajuste fino nos controles."
+                    message = "Alinhado (confiança ${(found.second * 100).toInt()}%)" + (if (turned) ", com o giro e o espelho recolocados no normal" else "") + ". Ajuste fino nos controles."
                 }
             }
         }

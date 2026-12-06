@@ -98,16 +98,12 @@ fun alignConsensus(results: List<Pair<Alignment, Float>>, total: Int, need: Int 
  * concordarem nessa orientação, procura nas oito (o que estava salvo pode ser uma orientação errada de
  * antes). Em qualquer caso o resultado só vale com consenso e nota boa.
  */
-/** Trocar giro/espelho é uma decisão mais grave que ajustar zoom: exige confiança maior. */
-const val SWITCH_CONFIDENCE = 0.38f
-
-fun alignFrames(frames: List<Pair<Plane, Plane>>, current: Alignment): Pair<Alignment, Float>? {
-    fun run(orientation: Pair<Int, Boolean>) =
-        alignConsensus(frames.mapNotNull { (t, v) -> autoAlign(t, v, listOf(orientation), current) }, frames.size)
-    // orientação por orientação: a busca conjunta às vezes fica presa num falso pico e perde o encaixe certo
-    return run(current.quarter to current.mirror)
-        ?: ALL_ORIENTATIONS.filter { it != (current.quarter to current.mirror) }.mapNotNull { run(it) }.filter { it.second >= SWITCH_CONFIDENCE }.maxByOrNull { it.second }
-}
+/**
+ * Alinha a partir de vários quadros, na [orientation] dada (giro e espelho não mudam com a cena: a térmica
+ * e as lentes ficam presas ao celular). Só vale com consenso e nota boa.
+ */
+fun alignFrames(frames: List<Pair<Plane, Plane>>, current: Alignment, orientation: Pair<Int, Boolean>): Pair<Alignment, Float>? =
+    alignConsensus(frames.mapNotNull { (t, v) -> autoAlign(t, v, listOf(orientation), current.copy(quarter = orientation.first, mirror = orientation.second)) }, frames.size)
 
 fun alignmentScore(thermal: Plane, visible: Plane, a: Alignment): Float? = EdgeMatch.of(thermal, visible, 1)?.score(a)
 
