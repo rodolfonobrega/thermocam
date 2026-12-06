@@ -2,10 +2,22 @@ package dev.thermocam.app
 
 import dev.thermocam.app.core.*
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.util.Random
 
 class AlignTest {
+    @Test fun consensusAcceptsAgreementAndRejectsScatter() {
+        fun r(q: Int, m: Boolean, z: Float, dx: Float, dy: Float, s: Float) = Alignment(q, m, z, dx, dy) to s
+        val good = listOf(r(0, false, 2.66f, -37f, 4f, .51f), r(0, false, 2.71f, -39f, 23f, .47f), r(0, false, 2.71f, -38f, 21f, .47f), r(0, false, 2.68f, -37f, 4f, .51f), r(0, false, 2.71f, -39f, 19f, .47f))
+        val a = alignConsensus(good, 5)!!.first
+        assertEquals(2.71f, a.scale, 0.03f); assertEquals(-38f, a.dx, 1.5f); assertEquals(0, a.quarter)
+        val scatter = listOf(r(2, true, .94f, 55f, 15f, .32f), r(3, true, 1.04f, 21f, -2f, .36f), r(0, false, 1.89f, 63f, 68f, .36f), r(2, true, .97f, 56f, 19f, .34f), r(0, false, 1.5f, -20f, 0f, .2f))
+        assertNull(alignConsensus(scatter, 5))
+        // um quadro ruim com nota alta não arrasta o grupo
+        assertEquals(2.7f, alignConsensus(good + r(0, false, 1.56f, -38f, -12f, .41f), 6)!!.first.scale, 0.05f)
+    }
+
     @Test fun recoversOrientationScaleAndOffset() {
         val random = Random(3)
         // cena visível 640x480 com retângulos aleatórios

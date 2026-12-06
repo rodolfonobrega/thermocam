@@ -304,8 +304,16 @@ fun FusionPanel(engine: Engine, requestCamera: () -> Unit) {
         Spacer(Modifier.width(8.dp))
         Text(if (engine.aligning) "Procurando o encaixe…" else "Alinhar automaticamente")
     }
+    OutlinedButton({ engine.autoAlignFusion(searchOrientation = true) }, enabled = !engine.aligning, modifier = Modifier.fillMaxWidth()) {
+        Text("Procurar também giro e espelho")
+    }
     Hint("O botão faz as duas imagens coincidirem sozinho, comparando os contornos. Aponte para um objeto que aparece nas duas câmeras (monitor ligado, caneca quente, mão), à distância em que vai usar, e toque. " +
+        "Ele olha 1 segundo de imagem (fique parado) e só aplica se os quadros concordarem; mantém o giro e o espelhamento atuais. Se o giro estiver errado, use \"Procurar também giro e espelho\". " +
         "As duas lentes ficam em lugares diferentes: se mudar muito a distância, realinhe.")
+    OutlinedButton({ engine.togglePairs() }, Modifier.fillMaxWidth()) {
+        Text(if (engine.pairRecording) "Parar de gravar pares (${engine.pairs})" else "Gravar pares para análise")
+    }
+    Hint("Grava 1 par por segundo (até 30) das duas câmeras e do alinhamento atual, só no celular, para eu analisar no PC. Aponte para objetos, sem pessoas.")
     val a = s.alignment
     fun set(v: dev.thermocam.app.core.Alignment) = engine.update(s.copy(alignment = v))
     Knob("Zoom", a.scale, 0.6f..2.8f, "%.2f×".format(a.scale)) { set(a.copy(scale = it)) }

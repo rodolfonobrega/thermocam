@@ -20,6 +20,7 @@ import org.json.JSONObject
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import java.io.File
 import kotlin.concurrent.thread
 
 enum class Source { NONE, LIVE, FROZEN, REVIEW, DEMO }
@@ -49,6 +50,7 @@ class Engine(private val context: Context) {
     /** a tela principal está na frente (os botões de volume só fotografam nela) */
     var onMainScreen = true
     private val main = Handler(Looper.getMainLooper())
+    private val FRAMES = 5
 
     var settings by mutableStateOf(store.load()); private set
     var shapes by mutableStateOf(store.loadShapes()); private set
@@ -355,16 +357,72 @@ class Engine(private val context: Context) {
         message = "Lente ${lens.label}. Alinhe de novo se precisar: cada lente guarda o seu alinhamento."
     }
 
-    fun autoAlignFusion() {
-        val s = latest ?: return
-        val picture = visible.luminance() ?: run { message = "Ligue a sobreposição primeiro."; return }
+    // ---------------- pares para análise do alinhamento ----------------
+
+    var pairs by mutableStateOf(0); private set
+    var pairRecording by mutableStateOf(false); private set
+    private var pairCapture: PairCapture? = null
+    private val pairTick = object : Runnable {
+        override fun run() {
+            if (!pairRecording) return
+            val s = latest
+            val picture = visible.luminance()
+            val saver = pairCapture
+            if (s != null && picture != null && saver != null) {
+                val n = pairs + 1
+                val a = settings.alignment
+                val meta = org.json.JSONObject().put("n", n).put("time", System.currentTimeMillis())
+                    .put("lens", currentLens()?.label ?: "").put("front", settings.frontCamera).put("celsius", s.out.celsius)
+                    .put("align", org.json.JSONObject().put("quarter", a.quarter).put("mirror", a.mirror)
+                        .put("scale", a.scale.toDouble()).put("dx", a.dx.toDouble()).put("dy", a.dy.toDouble()))
+                val thermal = s.out.values.copy()
+                thread(name = "par") { runCatching { saver.save(n, thermal, picture, meta) } }
+                pairs = n
+            }
+            if (pairs >= 30) { stopPairs(); message = "30 pares gravados. Pode parar e me avisar." } else main.postDelayed(this, 1000)
+        }
+    }
+
+    /** Liga ou desliga a gravação de um par por segundo (no máximo 30 por sessão). */
+    fun togglePairs() {
+        if (pairRecording) { stopPairs(); message = "$pairs pares gravados."; return }
+        if (visible.luminance() == null) { message = "Ligue a fusão primeiro, para a câmera comum estar ativa."; return }
+        pairCapture = PairCapture(File(context.getExternalFilesDir(null), "fusao/" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.ROOT).format(java.util.Date())))
+        pairs = 0; pairRecording = true
+        main.post(pairTick)
+    }
+
+    private fun stopPairs() { pairRecording = false; main.removeCallbacks(pairTick) }
+
+    /**
+     * Olha [FRAMES] quadros em cerca de 1 s, alinha cada um partindo do encaixe atual e só aceita se a
+     * maioria concordar. Giro e espelho ficam como estão, a menos que [searchOrientation] seja true.
+     */
+    fun autoAlignFusion(searchOrientation: Boolean = false) {
+        if (latest == null || visible.luminance() == null) { message = "Ligue a sobreposição primeiro."; return }
         aligning = true
+        val current = settings.alignment
         thread(name = "alinhar") {
-            val found = autoAlign(s.out.values.copy(), picture)
+            val pairs = ArrayList<Pair<Plane, Plane>>()
+            repeat(FRAMES) { i ->
+                val s = latest; val picture = visible.luminance()
+                if (s != null && picture != null) pairs += s.out.values.copy() to picture
+                if (i < FRAMES - 1) Thread.sleep(250)
+            }
+            val orientations = if (searchOrientation) ALL_ORIENTATIONS else listOf(current.quarter to current.mirror)
+            val results = pairs.mapNotNull { (t, v) -> autoAlign(t, v, orientations, current) }
+            var found = alignConsensus(results, FRAMES)
+            // em outra orientação, só vale se for bem melhor que ficar como está
+            if (found != null && searchOrientation && (found.first.quarter != current.quarter || found.first.mirror != current.mirror)) {
+                val stay = alignConsensus(pairs.mapNotNull { (t, v) -> autoAlign(t, v, listOf(current.quarter to current.mirror), current) }, FRAMES)
+                if (stay != null && stay.second + 0.08f >= found.second) found = stay
+            }
             main.post {
                 aligning = false
-                if (found == null) message = "Não achei bordas em comum. Aponte para algo com contornos quentes e frios (monitor, caneca, janela) a cerca de 1 m."
-                else { update(settings.copy(alignment = found.first)); message = "Alinhado (confiança ${(found.second * 100).toInt()}%). Ajuste fino nos controles." }
+                val f = found
+                if (f == null) message = if (searchOrientation) "Não achei um encaixe em que os quadros concordem. Aponte para algo com contornos quentes e frios (monitor, caneca, janela) e fique parado."
+                    else "Não achei um encaixe confiável: os quadros não concordaram. Mantive o atual. Fique parado, com contornos quentes e frios à vista, ou tente procurar também o giro."
+                else { update(settings.copy(alignment = f.first)); message = "Alinhado (confiança ${(f.second * 100).toInt()}%). Ajuste fino nos controles." }
             }
         }
     }

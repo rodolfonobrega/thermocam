@@ -64,11 +64,42 @@ fun gradient(p: Plane): Plane {
  * Alinhamento automático: procura orientação, zoom e deslocamento em que as bordas das duas
  * imagens mais coincidem. Devolve null se a cena não tiver bordas suficientes.
  */
-fun autoAlign(thermal: Plane, visible: Plane): Pair<Alignment, Float>? {
+val ALL_ORIENTATIONS: List<Pair<Int, Boolean>> = (0..3).flatMap { q -> listOf(q to false, q to true) }
+
+/**
+ * Junta os resultados de vários quadros e só aceita o que se repete: com a cena sem contorno cada quadro
+ * devolve um encaixe diferente e sem sentido; com contorno de verdade os quadros concordam.
+ * Devolve a mediana do maior grupo (mesma orientação, zoom e deslocamento parecidos) e a confiança,
+ * ou null se menos de [need] quadros concordarem.
+ */
+fun alignConsensus(results: List<Pair<Alignment, Float>>, total: Int, need: Int = 3, floor: Float = 0.30f, strong: Float = 0.36f): Pair<Alignment, Float>? {
+    val usable = results.filter { it.second >= floor }
+    var group: List<Pair<Alignment, Float>> = emptyList()
+    for (center in usable) {
+        val c = center.first
+        val members = usable.filter { (a, _) ->
+            a.quarter == c.quarter && a.mirror == c.mirror && a.scale / c.scale in 0.94f..1.06f &&
+                abs(a.dx - c.dx) <= 6f && abs(a.dy - c.dy) <= 24f
+        }
+        if (members.size > group.size || (members.size == group.size && members.sumOf { it.second.toDouble() } > group.sumOf { it.second.toDouble() })) group = members
+    }
+    if (group.size < need) return null
+    // um encaixe falso pode se repetir quadro a quadro numa cena parada, mas com nota baixa
+    if (group.map { it.second }.sorted()[group.size / 2] < strong) return null
+    fun median(f: (Alignment) -> Float): Float = group.map { f(it.first) }.sorted().let { (it[(it.size - 1) / 2] + it[it.size / 2]) / 2f }
+    val first = group.first().first
+    val a = Alignment(first.quarter, first.mirror, median { it.scale }, median { it.dx }, median { it.dy })
+    val confidence = group.map { it.second }.sorted().let { it[it.size / 2] } * group.size / total
+    return a to confidence
+}
+
+fun alignmentScore(thermal: Plane, visible: Plane, a: Alignment): Float? = EdgeMatch.of(thermal, visible, 1)?.score(a)
+
+fun autoAlign(thermal: Plane, visible: Plane, orientations: List<Pair<Int, Boolean>> = ALL_ORIENTATIONS, start: Alignment? = null, minScore: Float = 0.12f): Pair<Alignment, Float>? {
     val coarse = EdgeMatch.of(thermal, visible, 3) ?: return null
     val fine = EdgeMatch.of(thermal, visible, 1) ?: return null
     val candidates = ArrayList<Pair<Alignment, Float>>()
-    for (quarter in 0..3) for (mirror in listOf(false, true)) {
+    for ((quarter, mirror) in orientations) {
         var best = Alignment(quarter, mirror) to -2f
         var scale = 0.9f
         while (scale <= 2.4f) {
@@ -82,8 +113,9 @@ fun autoAlign(thermal: Plane, visible: Plane): Pair<Alignment, Float>? {
         candidates += best
     }
     var winner: Pair<Alignment, Float>? = null
-    for ((start, _) in candidates.sortedByDescending { it.second }.take(3)) {
-        var best = start
+    if (start != null && (start.quarter to start.mirror) in orientations) candidates += start to coarse.score(start)
+    for ((seed, _) in candidates.sortedByDescending { it.second }.take(3)) {
+        var best = seed
         for (match in listOf(coarse, fine)) {
             var value = match.score(best)
             var move = 4f
@@ -104,7 +136,7 @@ fun autoAlign(thermal: Plane, visible: Plane): Pair<Alignment, Float>? {
         val value = fine.score(best)
         if (winner == null || value > winner.second) winner = best to value
     }
-    return winner?.takeIf { it.second >= 0.12f }
+    return winner?.takeIf { it.second >= minScore }
 }
 
 private class EdgeMatch(private val v: Plane, private val index: IntArray, private val tv: FloatArray, private val tVar: Float) {
