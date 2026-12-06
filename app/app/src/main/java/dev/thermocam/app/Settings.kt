@@ -53,6 +53,28 @@ data class Settings(
     val autoCalibration: Boolean? = null,
 )
 
+/** Restauros por aba. Cada um mexe só no que a aba mostra e não toca em medições, alinhamento nem na câmera. */
+fun ImageOptions.imageTabDefaults(): ImageOptions {
+    val d = ImageOptions()
+    return copy(palette = if (liveMode == LiveMode.DIFFERENCE) palette else d.palette, invert = d.invert, contrast = d.contrast,
+        detail = d.detail, brightness = d.brightness, gamma = d.gamma, temporal = d.temporal, spatial = d.spatial,
+        destripe = d.destripe, sharpen = d.sharpen, superRes = d.superRes, factor = d.factor, bands = d.bands)
+}
+
+fun ImageOptions.scaleTabDefaults(): ImageOptions {
+    val d = ImageOptions()
+    return copy(scaleMode = d.scaleMode, manualLo = d.manualLo, manualHi = d.manualHi, aroundSpan = d.aroundSpan,
+        minSpan = d.minSpan, clipPercent = d.clipPercent, extremesInScale = d.extremesInScale)
+}
+
+fun ImageOptions.rangeTabDefaults(): ImageOptions {
+    val d = ImageOptions()
+    return copy(isoMode = d.isoMode, isoStyle = d.isoStyle, isoLo = d.isoLo, isoHi = d.isoHi, isoColor = d.isoColor, isolateAreas = d.isolateAreas)
+}
+
+/** Fusão: modo e intensidade. O alinhamento tem o botão "Zerar" próprio, para não perder um encaixe trabalhoso. */
+fun Settings.fusionTabDefaults(): Settings = Settings().let { copy(fusion = it.fusion, fusionStrength = it.fusionStrength, split = it.split) }
+
 /** Formata uma leitura na unidade escolhida. */
 fun formatValue(v: Float, celsius: Boolean, difference: Boolean, unit: TempUnit, withUnit: Boolean = true): String {
     if (!celsius) return (if (difference && v > 0) "+" else "") + "%.0f".format(v)

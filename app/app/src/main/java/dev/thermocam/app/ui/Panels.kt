@@ -91,6 +91,7 @@ fun ImagePanel(engine: Engine) {
     Toggle("Alisar áreas uniformes", i.spatial, "Tira o granulado sem borrar contornos.") { v -> engine.edit { it.copy(spatial = v) } }
     Toggle("Remover listras", i.destripe, "Corrige o ruído fixo em linhas e colunas típico deste tipo de sensor.") { v -> engine.edit { it.copy(destripe = v) } }
     Toggle("Suavizar na tela", s.smooth, "Desligue para ver os pixels como blocos.") { engine.update(s.copy(smooth = it)) }
+    ResetTab("a imagem") { engine.update(s.copy(image = i.imageTabDefaults(), smooth = Settings().smooth)); engine.message = "Aba Imagem restaurada." }
 }
 
 private val RANGES = listOf(
@@ -148,6 +149,7 @@ fun ScalePanel(engine: Engine) {
         Knob("Ignorar extremos", i.clipPercent, 0f..5f, "%.1f%%".format(i.clipPercent),
             "Pixels muito quentes ou frios e pequenos não comandam a escala. 0,5% é o normal.") { v -> engine.edit { it.copy(clipPercent = v) } }
     }
+    ResetTab("a escala") { engine.edit { it.scaleTabDefaults() }; engine.message = "Aba Escala restaurada." }
 }
 
 @Composable
@@ -157,6 +159,7 @@ fun IsothermPanel(engine: Engine) {
         "Ao vivo, tira uma única foto quando uma mancha de pelo menos 3×3 pixels entrar na faixa e ficar por 1 segundo. Depois desliga sozinho.") { engine.armRange(it) }
     else Hint("Escolha um tipo de faixa para poder tirar uma foto quando ela aparecer.")
     DewSection(engine)
+    ResetTab("a faixa") { engine.edit { it.rangeTabDefaults() }; engine.message = "Aba Faixa restaurada." }
 }
 
 @Composable
@@ -314,11 +317,12 @@ fun FusionPanel(engine: Engine, requestCamera: () -> Unit) {
         }
     }
     Toggle("Usar a câmera frontal", s.frontCamera, "Ligue se a térmica estiver virada para o mesmo lado da câmera de selfie.") { engine.update(s.copy(frontCamera = it)) }
+    ResetTab("o modo e a intensidade") { engine.update(s.fusionTabDefaults()); engine.message = "Fusão restaurada. O alinhamento foi mantido; use Zerar para refazê-lo." }
 }
 
-private class Preset(val name: String, val what: String, val apply: (Settings) -> Settings)
+internal class Preset(val name: String, val what: String, val apply: (Settings) -> Settings)
 
-private val PRESETS = listOf(
+internal val PRESETS = listOf(
     Preset("Geral", "Imagem bonita para o dia a dia.") { it.copy(image = ImageOptions(factor = it.image.factor)) },
     Preset("Elétrica", "Quadros, tomadas e cabos: pontos quentes marcados, escala acompanhando.") {
         it.copy(image = ImageOptions(palette = 0, contrast = Contrast.LINEAR, hotSpots = true, hotSpotDelta = 5f, minSpan = 8f), alarmHigh = true, alarmHighC = 60f)

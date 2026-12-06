@@ -135,9 +135,9 @@ fun SettingsPage(engine: Engine, openCalibration: () -> Unit, onBack: () -> Unit
         var resetting by remember { mutableStateOf(false) }
         OutlinedButton({ resetting = true }, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Restaurar ajustes padrão") }
         if (resetting) AlertDialog(onDismissRequest = { resetting = false }, title = { Text("Restaurar tudo?") },
-            text = { Text("Volta imagem, exibição e alarmes ao padrão e apaga as marcações. Material, ambiente, correção com termômetro, capturas, calibração, rotação e alinhamento da fusão são mantidos.") },
+            text = { Text("Volta imagem, exibição e alarmes ao padrão e apaga as marcações. Material, ambiente, correção com termômetro, capturas, calibração, rotação, alinhamento da fusão e a escolha da calibração automática da câmera são mantidos.") },
             confirmButton = { TextButton({
-                engine.update(Settings(env = engine.settings.env, rotation = s.rotation, mirror = s.mirror, alignment = s.alignment, frontCamera = s.frontCamera))
+                engine.update(Settings(env = engine.settings.env, rotation = s.rotation, mirror = s.mirror, alignment = s.alignment, frontCamera = s.frontCamera, autoCalibration = s.autoCalibration))
                 engine.changeShapes(emptyList()); resetting = false
             }) { Text("Restaurar") } },
             dismissButton = { TextButton({ resetting = false }) { Text("Cancelar") } })

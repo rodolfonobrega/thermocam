@@ -31,13 +31,16 @@ import dev.thermocam.app.core.*
 import kotlin.math.abs
 import kotlin.math.floor
 
-/** Atalhos da tela principal: medir, paleta, miras, travar escala e apagar marcações. */
+/** Atalhos da tela principal: medir, paleta, miras, fusão, tempo, modos, recordes e apagar. */
 @Composable
-fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Unit, onSelect: (Int?) -> Unit) {
+fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Unit, onSelect: (Int?) -> Unit, requestCamera: () -> Unit) {
     if (engine.scene == null) return
     val s = engine.settings
     var crosses by remember { mutableStateOf(false) }
     var palettes by remember { mutableStateOf(false) }
+    var fusions by remember { mutableStateOf(false) }
+    var timeModes by remember { mutableStateOf(false) }
+    var presetsMenu by remember { mutableStateOf(false) }
 
     if (tool == Tool.ERASE) {
         Row(
@@ -81,7 +84,6 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
     }
 
     val anyCross = s.showHot || s.showCold || s.showCenter
-    val locked = s.image.scaleMode != ScaleMode.AUTO
 
     @Composable
     fun iconToggle(
@@ -159,12 +161,88 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                 item("Centro", Icons.Rounded.Add, Color.White, s.showCenter, s.copy(showCenter = !s.showCenter))
             }
         }
-        iconToggle(
-            if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-            if (locked) "Voltar à escala automática" else "Travar escala",
-            locked,
-        ) {
-            engine.edit { it.copy(scaleMode = if (it.scaleMode == ScaleMode.AUTO) ScaleMode.LOCKED else ScaleMode.AUTO) }
+        Box {
+            iconToggle(Icons.Rounded.Layers, "Fusão com câmera", s.fusion != Fusion.OFF) { fusions = true }
+            DropdownMenu(fusions, { fusions = false }) {
+                for (m in Fusion.entries) {
+                    val label = when (m) {
+                        Fusion.OFF -> "Desligada"
+                        Fusion.DETAIL -> "Detalhes"
+                        Fusion.EDGES -> "Contornos"
+                        Fusion.BLEND -> "Mistura"
+                        Fusion.SPLIT -> "Cortina"
+                    }
+                    val selected = s.fusion == m
+                    DropdownMenuItem(
+                        text = { Text(label, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) },
+                        onClick = {
+                            if (m != Fusion.OFF) requestCamera()
+                            engine.update(s.copy(fusion = m))
+                            fusions = false
+                        },
+                        trailingIcon = if (selected) { { Icon(Icons.Rounded.Check, null, tint = Accent, modifier = Modifier.size(16.dp)) } } else null,
+                    )
+                }
+            }
+        }
+        Box {
+            iconToggle(Icons.Rounded.History, "Imagem no tempo", s.image.liveMode != LiveMode.NORMAL) { timeModes = true }
+            DropdownMenu(timeModes, { timeModes = false }) {
+                for (m in LiveMode.entries) {
+                    val label = when (m) {
+                        LiveMode.NORMAL -> "Normal"
+                        LiveMode.HOLD_MAX -> "Reter máximas"
+                        LiveMode.HOLD_MIN -> "Reter mínimas"
+                        LiveMode.DIFFERENCE -> "Diferença"
+                    }
+                    val selected = s.image.liveMode == m
+                    DropdownMenuItem(
+                        text = { Text(label, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) },
+                        onClick = {
+                            engine.edit { it.copy(liveMode = m, palette = if (m == LiveMode.DIFFERENCE) 9 else if (it.liveMode == LiveMode.DIFFERENCE) 0 else it.palette) }
+                            timeModes = false
+                        },
+                        trailingIcon = if (selected) { { Icon(Icons.Rounded.Check, null, tint = Accent, modifier = Modifier.size(16.dp)) } } else null,
+                    )
+                }
+                if (s.image.liveMode != LiveMode.NORMAL) {
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text("Recomeçar agora") },
+                        onClick = { engine.restartHold(); timeModes = false },
+                        leadingIcon = { Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(18.dp)) },
+                    )
+                }
+            }
+        }
+        Box {
+            iconToggle(Icons.Rounded.AutoAwesome, "Modos prontos", false, tint = Color.White) { presetsMenu = true }
+            DropdownMenu(presetsMenu, { presetsMenu = false }) {
+                if (engine.modes.isNotEmpty()) {
+                    for (m in engine.modes) {
+                        DropdownMenuItem(
+                            text = { Text(m.name) },
+                            onClick = { engine.useMode(m); presetsMenu = false },
+                            leadingIcon = { Icon(Icons.Rounded.Star, null, tint = Accent, modifier = Modifier.size(16.dp)) },
+                        )
+                    }
+                    HorizontalDivider()
+                }
+                for (p in PRESETS) {
+                    DropdownMenuItem(
+                        text = { Text(p.name) },
+                        onClick = { engine.update(p.apply(s)); engine.message = p.what; presetsMenu = false },
+                    )
+                }
+            }
+        }
+        if (engine.recordStatus != null || engine.source == Source.LIVE) {
+            val recordingRecords = engine.recordStatus != null
+            iconToggle(
+                Icons.Rounded.TrackChanges,
+                if (recordingRecords) "Parar captura de recordes" else "Captura automática de recordes",
+                recordingRecords,
+            ) { engine.toggleRecords() }
         }
         if (engine.shapes.any { it.isArea }) {
             val focused = s.image.isolateAreas

@@ -226,7 +226,7 @@ No menu ⋮ de cada captura: Nome e anotação, Relatório PDF, Ver foto comum, 
 
 Foto comum junto: ligue em Mais > Guardar também a foto comum. A câmera do celular fica ligada enquanto a opção estiver ativa."""),
     Topic("Referência", "Atalhos na tela da câmera", """
-Abaixo da imagem ficam os atalhos só de ícone: Ponto (toque na imagem para criar ou remover um ponto; aparece uma lupa acima do dedo para mirar com precisão), Área (arraste um retângulo), Linha (arraste para traçar um perfil), Paleta (troca rápida de cores), Miras (liga ou desliga mais quente, mais frio e centro), Cadeado (trava ou destrava a escala de cores), Foco nas áreas (quando houver área desenhada, mostra máxima/mínima e escala só dentro dela), Setas em círculo (calibração automática ao vivo) e Lixeira (ativa o modo de apagar ao tocar numa marcação, ou "Limpar" para apagar todas; se apagar sem querer, toque em Desfazer no aviso).
+Abaixo da imagem ficam os atalhos só de ícone: Ponto (toque na imagem para criar ou remover um ponto; aparece uma lupa acima do dedo para mirar com precisão), Área (arraste um retângulo), Linha (arraste para traçar um perfil), Paleta (troca rápida de cores), Miras (liga ou desliga mais quente, mais frio e centro), Fusão (sobrepõe a câmera do celular), Tempo (Normal, Reter máximas/mínimas e Diferença), Modos (aplica modos prontos e os seus salvos), Recordes (captura automática ao vivo), Foco nas áreas (quando houver área desenhada, mostra máxima/mínima e escala só dentro dela), Setas em círculo (calibração automática ao vivo) e Lixeira (ativa o modo de apagar ao tocar numa marcação, ou "Limpar" para apagar todas; se apagar sem querer, toque em Desfazer no aviso).
 
 Ao terminar de desenhar uma área ou linha, ela já fica selecionada com uma barra rápida (leitura, gráfico do perfil, focar só na área, renomear, alarme e apagar). Ao criar 2 ou mais marcações, a diferença (Δ) aparece no canto da imagem — toque nela para alternar o par comparado. No topo, a pílula ε ajusta a emissividade na hora, e os modos ativos (Faixa, Fusão, Só nas áreas, etc.) aparecem como pílulas com ✕ para desligar em um toque.
 
@@ -276,7 +276,7 @@ Sem imagem: desplugue e plugue de novo; toque em Conectar câmera; confira se ou
 
 Imagem de lado ou espelhada: aba Mais > Orientação.
 
-Tudo estranho depois de mexer: Ajustes > Restaurar ajustes padrão."""),
+Tudo estranho depois de mexer: no fim das abas Imagem, Escala, Faixa e Fusão há "Restaurar ... ao padrão", que volta só aquela aba. Para tudo de uma vez: Ajustes > Restaurar ajustes padrão."""),
 )
 
 /** Ajuda completa. topic abre direto num assunto. */

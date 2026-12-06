@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,6 +37,14 @@ fun tnumStyle(): TextStyle = LocalTextStyle.current.copy(fontFeatureSettings = "
 @Composable
 fun Title(text: String) = Text(text.uppercase(), fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 0.7.sp, color = Accent,
     modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+
+/** Botão discreto no fim de uma aba: volta só o que a aba controla ao padrão. */
+@Composable
+fun ResetTab(what: String, onReset: () -> Unit) =
+    androidx.compose.material3.TextButton(onReset, Modifier.padding(top = 4.dp)) {
+        androidx.compose.material3.Icon(Icons.Rounded.Refresh, null, Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp)); Text("Restaurar $what ao padrão", fontSize = 12.sp)
+    }
 
 @Composable
 fun Hint(text: String, modifier: Modifier = Modifier) =
