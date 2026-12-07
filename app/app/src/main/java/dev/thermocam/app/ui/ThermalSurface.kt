@@ -82,6 +82,7 @@ fun ThermalSurface(
     val select by rememberUpdatedState(onSelect)
     val changeTool by rememberUpdatedState(onToolChange)
     val idle by rememberUpdatedState(onIdleTap)
+    val alignByHand by rememberUpdatedState(engine.aligningByHand && engine.settings.fusion != Fusion.OFF)
 
     Box(modifier) {
         Canvas(Modifier.fillMaxSize().clipToBounds().pointerInput(Unit) {
@@ -95,6 +96,26 @@ fun ThermalSurface(
                 fun sensor(o: Offset): Pt {
                     val p = floatArrayOf(o.x, o.y); toSensor.mapPoints(p)
                     return Pt(p[0].coerceIn(0f, SENSOR_W.toFloat()), p[1].coerceIn(0f, SENSOR_H.toFloat()))
+                }
+                if (alignByHand) {
+                    // ajuste do encaixe: um dedo move a foto, a pinça dá zoom nela em volta do ponto tocado
+                    fun raw(o: Offset): Pt { val p = floatArrayOf(o.x, o.y); toSensor.mapPoints(p); return Pt(p[0], p[1]) }
+                    var prev = down.position
+                    var fingers = 1
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val touching = event.changes.filter { it.pressed }
+                        if (touching.isEmpty()) break
+                        val centre = touching.map { it.position }.reduce { a, b -> a + b } / touching.size.toFloat()
+                        if (touching.size != fingers) { fingers = touching.size; prev = centre; event.changes.forEach { it.consume() }; continue }
+                        val ratio = if (touching.size >= 2) event.calculateZoom() else 1f
+                        val before = raw(prev)
+                        val now = raw(centre)
+                        engine.adjustAlignment(ratio, before.x, before.y, now.x - before.x, now.y - before.y)
+                        prev = centre
+                        event.changes.forEach { it.consume() }
+                    }
+                    return@awaitEachGesture
                 }
                 val start = sensor(down.position)
                 val reach = floatArrayOf(22f * density).also { v -> floatArrayOf(v[0], 0f).also { toSensor.mapVectors(it); v[0] = hypot(it[0], it[1]) } }[0]
@@ -214,6 +235,21 @@ fun ThermalSurface(
                     renderer.matrix(engine.settings, quarter, size.width, size.height, view).mapRect(box)
                     it.nativeCanvas.drawRect(box, android.graphics.Paint().apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = 2f * density; color = 0xff00e676.toInt() })
                 }
+            }
+        }
+        if (alignByHand) {
+            Row(
+                Modifier.align(Alignment.TopCenter).padding(8.dp)
+                    .clip(RoundedCornerShape(16.dp)).background(Color(0xE0090B10))
+                    .border(1.dp, Accent, RoundedCornerShape(16.dp))
+                    .clickable { engine.toggleManualAlign() }
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Rounded.OpenWith, null, tint = Accent, modifier = Modifier.size(16.dp))
+                Text("Arraste a foto · pinça = zoom", fontSize = 12.sp, color = Color.White)
+                Text("Concluir", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Accent)
             }
         }
         if (view.zoom > 1.02f) {

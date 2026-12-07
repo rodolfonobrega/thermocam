@@ -308,6 +308,11 @@ fun FusionPanel(engine: Engine, requestCamera: () -> Unit) {
     Hint("O botão faz as duas imagens coincidirem sozinho, comparando os contornos. Aponte para um objeto que aparece nas duas câmeras (monitor ligado, caneca quente, mão), à distância em que vai usar, e toque. " +
         "Ele olha 1 segundo de imagem (fique parado) e só aplica se os quadros concordarem; mantém o giro e o espelhamento atuais. " +
         "As duas lentes ficam em lugares diferentes: se mudar muito a distância, realinhe.")
+    OutlinedButton({ engine.toggleManualAlign() }, Modifier.fillMaxWidth()) {
+        Icon(Icons.Rounded.OpenWith, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
+        Text(if (engine.aligningByHand) "Concluir ajuste com os dedos" else "Ajustar com os dedos")
+    }
+    Hint("Na imagem, um dedo move a foto da câmera comum e a pinça dá zoom nela em volta do ponto que você toca. Use Contornos ou Mistura e, se quiser, congele a imagem antes. Vale para a distância em que você alinhou.")
     OutlinedButton({ engine.togglePairs() }, Modifier.fillMaxWidth()) {
         Text(if (engine.pairRecording) "Parar de gravar pares (${engine.pairs})" else "Gravar pares para análise")
     }

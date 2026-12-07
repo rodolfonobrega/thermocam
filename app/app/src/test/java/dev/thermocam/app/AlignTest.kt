@@ -7,6 +7,24 @@ import org.junit.Test
 import java.util.Random
 
 class AlignTest {
+    @Test fun zoomKeepsThePointUnderTheFingerAndDragMovesThePhoto() {
+        val a = Alignment(0, false, 1.8f, -20f, 10f)
+        val out = FloatArray(2)
+        // ponto do sensor sob o dedo e o ponto da foto que está ali
+        val px = 170f; val py = 60f
+        a.toVisible(px, py, 640, 480, out); val vx = out[0]; val vy = out[1]
+        val zoomed = a.adjusted(1.4f, px, py, 0f, 0f)
+        assertEquals(1.8f * 1.4f, zoomed.scale, 1e-4f)
+        zoomed.toSensor(vx, vy, 640, 480, out)
+        assertEquals(px, out[0], 0.01f); assertEquals(py, out[1], 0.01f)
+        // arrastar 7 px do sensor leva a foto 7 px junto
+        val moved = a.adjusted(1f, px, py, 7f, -3f)
+        moved.toSensor(vx, vy, 640, 480, out)
+        assertEquals(px + 7f, out[0], 0.01f); assertEquals(py - 3f, out[1], 0.01f)
+        // limites
+        assertEquals(MAX_SCALE, a.adjusted(10f, px, py, 0f, 0f).scale, 1e-4f)
+    }
+
     @Test fun consensusAcceptsAgreementAndRejectsScatter() {
         fun r(q: Int, m: Boolean, z: Float, dx: Float, dy: Float, s: Float) = Alignment(q, m, z, dx, dy) to s
         val good = listOf(r(0, false, 2.66f, -37f, 4f, .51f), r(0, false, 2.71f, -39f, 23f, .47f), r(0, false, 2.71f, -38f, 21f, .47f), r(0, false, 2.68f, -37f, 4f, .51f), r(0, false, 2.71f, -39f, 19f, .47f))

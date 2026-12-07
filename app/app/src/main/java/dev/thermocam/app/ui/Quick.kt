@@ -278,6 +278,14 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
             }
         }
 
+        if (layersActive) {
+            iconToggle(
+                Icons.Rounded.OpenWith,
+                if (engine.aligningByHand) "Concluir o ajuste do encaixe com os dedos" else "Ajustar o encaixe da fusão com os dedos",
+                engine.aligningByHand,
+            ) { engine.toggleManualAlign() }
+        }
+
         Box {
             iconToggle(
                 if (timeActive) Icons.Rounded.History else Icons.Rounded.AutoAwesome,

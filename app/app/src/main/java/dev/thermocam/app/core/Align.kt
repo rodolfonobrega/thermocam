@@ -51,6 +51,22 @@ data class Alignment(
     }
 }
 
+/**
+ * Zoom de [ratio] em volta do ponto ([pivotX], [pivotY]) do sensor (o que está sob ele fica parado) e depois
+ * deslocamento ([moveX], [moveY]) em pixels do sensor, que é a unidade de dx e dy.
+ */
+fun Alignment.adjusted(ratio: Float, pivotX: Float, pivotY: Float, moveX: Float, moveY: Float): Alignment {
+    val newScale = (scale * ratio).coerceIn(0.5f, MAX_SCALE)
+    val r = newScale / scale
+    val cx = SENSOR_W / 2f
+    val cy = SENSOR_H / 2f
+    return copy(
+        scale = newScale,
+        dx = (pivotX - cx - r * (pivotX - cx - dx) + moveX).coerceIn(-100f, 100f),
+        dy = (pivotY - cy - r * (pivotY - cy - dy) + moveY).coerceIn(-100f, 100f),
+    )
+}
+
 fun gradient(p: Plane): Plane {
     val g = Plane(p.w, p.h)
     for (y in 1 until p.h - 1) for (x in 1 until p.w - 1) {

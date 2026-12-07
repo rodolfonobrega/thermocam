@@ -432,6 +432,24 @@ class Engine(private val context: Context) {
      * Olha [FRAMES] quadros em cerca de 1 s, alinha cada um partindo do encaixe atual e só aceita se a
      * maioria concordar. Giro e espelhamento não são procurados: ficam fixos.
      */
+    // ---------------- ajuste do encaixe com os dedos ----------------
+
+    var aligningByHand by mutableStateOf(false); private set
+
+    fun toggleManualAlign() {
+        if (!aligningByHand && settings.fusion == Fusion.OFF) { message = "Ligue a fusão (Camadas) para ajustar o encaixe."; return }
+        aligningByHand = !aligningByHand
+        if (aligningByHand) message = "Arraste para mover a foto; use a pinça para dar zoom nela."
+    }
+
+    /**
+     * Zoom de [ratio] em volta do ponto ([pivotX], [pivotY]) do sensor (ele fica parado) e depois desloca
+     * ([moveX], [moveY]) em pixels do sensor, que é a unidade do deslocamento do encaixe.
+     */
+    fun adjustAlignment(ratio: Float, pivotX: Float, pivotY: Float, moveX: Float, moveY: Float) {
+        update(settings.copy(alignment = settings.alignment.adjusted(ratio, pivotX, pivotY, moveX, moveY)))
+    }
+
     fun autoAlignFusion() {
         if (latest == null || visible.luminance() == null) { message = "Ligue a sobreposição primeiro."; return }
         aligning = true
