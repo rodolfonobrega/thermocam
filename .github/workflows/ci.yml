@@ -24,5 +24,5 @@ jobs:
         with:
           gradle-version: '9.9.3'
       - run: sdkmanager 'platforms;android-36' 'build-tools;36.1.0'
-      - run: gradle --no-daemon :app:assembleDebug
+      - run: gradle --build-cache --no-daemon :app:assembleDebug
         working-directory: app
