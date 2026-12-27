@@ -207,10 +207,15 @@ fun settingsFromJson(o: JSONObject): Settings {
 
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("thermocam", Context.MODE_PRIVATE)
-    fun load(): Settings = runCatching { settingsFromJson(JSONObject(prefs.getString("settings", "{}")!!)) }.getOrElse { Settings() }
+    fun load(): Settings = runCatching {
+        val saved = settingsFromJson(JSONObject(prefs.getString("settings", "{}")!!))
+        // Versões antigas gravavam a restrição por padrão. Migra só os ajustes ativos.
+        if (prefs.getBoolean("explicitScaleScope", false)) saved
+        else saved.copy(image = saved.image.copy(extremesInScale = false))
+    }.getOrElse { Settings() }
     fun loadShapes(): List<Shape> = runCatching { shapesFromJson(JSONArray(prefs.getString("shapes", "[]"))) }.getOrElse { emptyList() }
     fun save(s: Settings, shapes: List<Shape>) =
-        prefs.edit().putString("settings", s.toJson().toString()).putString("shapes", shapesToJson(shapes).toString()).apply()
+        prefs.edit().putBoolean("explicitScaleScope", true).putString("settings", s.toJson().toString()).putString("shapes", shapesToJson(shapes).toString()).apply()
 }
 
 /** "Meus modos": combinações salvas pela pessoa. Ficam fora dos ajustes, então restaurar o padrão não apaga. */

@@ -222,7 +222,15 @@ class ImageTest {
         val env = Environment(ambientC = 30.06, emissivity = 0.91)
         fun run(o: ImageOptions) = pipeline.process(photo.frame, o, env, emptyList(), still = true)
         val fixed = ImageOptions(scaleMode = ScaleMode.MANUAL, manualLo = 23f, manualHi = 30f)
-        val inside = run(fixed)
+        for (mode in listOf(ScaleMode.MANUAL, ScaleMode.LOCKED, ScaleMode.AROUND)) {
+            val full = run(fixed.copy(scaleMode = mode))
+            assertTrue(!full.limited)
+            assertEquals(full.frameStats.max, full.shownMax)
+            assertEquals(full.frameStats.min, full.shownMin)
+            if (mode == ScaleMode.MANUAL) assertTrue(full.shownMax!!.value > full.scaleHi + 1f)
+        }
+        val restricted = fixed.copy(extremesInScale = true)
+        val inside = run(restricted)
         println("dentro de 23..30: máx ${inside.shownMax?.value} mín ${inside.shownMin?.value}; inteira ${inside.frameStats.max.value}")
         assertTrue(inside.limited)
         assertTrue(inside.shownMax!!.value in 23f..30f && inside.shownMin!!.value in 23f..30f)
@@ -230,7 +238,7 @@ class ImageTest {
         val whole = run(fixed.copy(extremesInScale = false))
         assertEquals(whole.frameStats.max.value, whole.shownMax!!.value, 0f)
         assertTrue(!run(ImageOptions()).limited)
-        assertTrue(run(fixed.copy(manualLo = 80f, manualHi = 90f)).shownMax == null)
+        assertTrue(run(restricted.copy(manualLo = 80f, manualHi = 90f)).shownMax == null)
         // o contorno borrado de um objeto acima do limite não vira a máxima
         val p = Plane(256, 192, FloatArray(PIXELS) { 22f })
         for (y in 50..80) for (x in 50..80) p.v[y * 256 + x] = 60f

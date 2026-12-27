@@ -42,7 +42,7 @@ data class ImageOptions(
     val hotSpots: Boolean = false,
     val hotSpotDelta: Float = 1.5f,
     /** com escala fixa, máxima e mínima mostradas só consideram o que cabe nela */
-    val extremesInScale: Boolean = true,
+    val extremesInScale: Boolean = false,
     /** quanto (°C) o ponto mais quente/frio pode ficar atrás do melhor candidato antes de pular; 0 desliga */
     val markTolerance: Float = 0.4f,
 )

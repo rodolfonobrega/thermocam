@@ -77,7 +77,7 @@ Em volta do centro: o alvo no centro, com uma folga acima e abaixo.
 
 Escalas prontas (aba Escala): um toque aplica só uma escala manual comum (corpo, casa, geladeira, eletrônica, motor...).
 
-Com escala travada, manual ou em volta do centro, "Máxima e mínima mostradas" escolhe: só dentro da escala (as miras e os cartões, que passam a dizer "na escala", ignoram o que passa dos limites e, quando algo passa bem do limite, também o contorno borrado em volta) ou da imagem inteira. Um traço (—) significa que nada cabe na escala. Alarmes, gráfico e captura de recordes continuam olhando a imagem inteira.
+Por padrão, as miras procuram na imagem inteira. Com escala travada, manual ou em volta do centro, "Máxima e mínima mostradas" escolhe: só dentro da escala (as miras e os cartões, que passam a dizer "na escala", ignoram o que passa dos limites e, quando algo passa bem do limite, também o contorno borrado em volta) ou da imagem inteira. Um traço (—) significa que nada cabe na escala. Alarmes, gráfico e captura de recordes continuam olhando a imagem inteira.
 
 Abertura mínima: evita que uma parede uniforme vire ruído colorido (2 a 4 °C).
 Ignorar extremos: pontinhos muito quentes ou frios não comandam a escala (0,5%)."""),
