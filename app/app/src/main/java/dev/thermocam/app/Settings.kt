@@ -80,6 +80,9 @@ fun ImageOptions.rangeTabDefaults(): ImageOptions {
 fun Settings.fusionTabDefaults(): Settings = Settings().let { copy(fusion = it.fusion, fusionStrength = it.fusionStrength, split = it.split) }
 
 /** Formata uma leitura na unidade escolhida. */
+fun Output.measureText(v: Float, unit: TempUnit, withUnit: Boolean = true) =
+    formatValue(v, celsius, difference, unit, withUnit) + if (perSecond) "/s" else ""
+
 fun formatValue(v: Float, celsius: Boolean, difference: Boolean, unit: TempUnit, withUnit: Boolean = true): String {
     if (!celsius) return (if (difference && v > 0) "+" else "") + "%.0f".format(v)
     val x = if (difference) { if (unit == TempUnit.FAHRENHEIT || unit == TempUnit.RANKINE) v * 1.8f else v } else when (unit) {
@@ -139,7 +142,7 @@ fun Settings.toJson(): JSONObject {
             .put("manualLo", i.manualLo.toDouble()).put("manualHi", i.manualHi.toDouble()).put("minSpan", i.minSpan.toDouble())
             .put("clip", i.clipPercent.toDouble()).put("isoMode", i.isoMode.name).put("isoStyle", i.isoStyle.name)
             .put("isoLo", i.isoLo.toDouble()).put("isoHi", i.isoHi.toDouble()).put("isoColor", i.isoColor)
-            .put("isolate", i.isolateAreas).put("around", i.aroundSpan.toDouble()).put("bands", i.bands).put("hotSpots", i.hotSpots).put("hotSpotDelta", i.hotSpotDelta.toDouble()).put("inScale", i.extremesInScale).put("markTol", i.markTolerance.toDouble()))
+            .put("isolate", i.isolateAreas).put("around", i.aroundSpan.toDouble()).put("bands", i.bands).put("hotSpots", i.hotSpots).put("hotSpotDelta", i.hotSpotDelta.toDouble()).put("inScale", i.extremesInScale).put("markTol", i.markTolerance.toDouble()).put("flowSpan", i.flowSpan.toDouble()))
         .put("env", env.toJson())
         .put("unit", unit.name).put("rotation", rotation).put("mirror", mirror).put("smooth", smooth)
         .put("showHot", showHot).put("showCold", showCold).put("showCenter", showCenter)
@@ -174,7 +177,7 @@ fun settingsFromJson(o: JSONObject): Settings {
             minSpan = i.f("minSpan", di.minSpan), clipPercent = i.f("clip", di.clipPercent), isoMode = i.pick("isoMode", di.isoMode),
             isoStyle = i.pick("isoStyle", di.isoStyle), isoLo = i.f("isoLo", di.isoLo), isoHi = i.f("isoHi", di.isoHi),
             isoColor = i.optInt("isoColor", di.isoColor), isolateAreas = i.optBoolean("isolate"), aroundSpan = i.f("around", di.aroundSpan), bands = i.optInt("bands", di.bands),
-            hotSpots = i.optBoolean("hotSpots"), hotSpotDelta = i.f("hotSpotDelta", di.hotSpotDelta), extremesInScale = i.optBoolean("inScale", di.extremesInScale), markTolerance = i.f("markTol", di.markTolerance),
+            hotSpots = i.optBoolean("hotSpots"), hotSpotDelta = i.f("hotSpotDelta", di.hotSpotDelta), extremesInScale = i.optBoolean("inScale", di.extremesInScale), markTolerance = i.f("markTol", di.markTolerance), flowSpan = i.f("flowSpan", di.flowSpan),
         ),
         env = environmentFromJson(o.optJSONObject("env")),
         unit = o.pick("unit", d.unit), rotation = o.optInt("rotation", d.rotation), mirror = o.optBoolean("mirror"),

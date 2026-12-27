@@ -202,7 +202,7 @@ fun MeasurePanel(engine: Engine, tool: Tool, onTool: (Tool) -> Unit) {
     val s = engine.settings
     val i = s.image
     val out = engine.scene?.out
-    fun f(v: Float, difference: Boolean = out?.difference == true) = formatValue(v, out?.celsius == true, difference, s.unit)
+    fun f(v: Float, difference: Boolean = out?.difference == true) = if (out != null && difference == out.difference) out.measureText(v, s.unit) else formatValue(v, out?.celsius == true, difference, s.unit)
     Title("Desenhar na imagem")
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (t in Tool.entries) FilterChip(
@@ -392,14 +392,27 @@ fun MorePanel(engine: Engine, requestCamera: () -> Unit, openCalibration: () -> 
     UserModes(engine)
     Title("Imagem no tempo")
     Chips(LiveMode.entries, i.liveMode, {
-        when (it) { LiveMode.NORMAL -> "Normal"; LiveMode.HOLD_MAX -> "Reter máximas"; LiveMode.HOLD_MIN -> "Reter mínimas"; LiveMode.DIFFERENCE -> "Diferença" }
+        when (it) { LiveMode.NORMAL -> "Normal"; LiveMode.HOLD_MAX -> "Reter máximas"; LiveMode.HOLD_MIN -> "Reter mínimas"; LiveMode.AIRFLOW -> "Fluxo de ar"; LiveMode.DIFFERENCE -> "Diferença" }
     }) { v -> engine.edit { it.copy(liveMode = v, palette = if (v == LiveMode.DIFFERENCE) 9 else if (it.liveMode == LiveMode.DIFFERENCE) 0 else it.palette) } }
     Hint(when (i.liveMode) {
         LiveMode.NORMAL -> "Mostra o que a câmera vê agora."
         LiveMode.HOLD_MAX -> "Cada pixel guarda o maior valor já visto. Bom para algo que pisca ou passa rápido. Mantenha a câmera parada."
         LiveMode.HOLD_MIN -> "Cada pixel guarda o menor valor já visto."
+        LiveMode.AIRFLOW -> "Fixe a câmera e aponte para um pano úmido esticado. Aguarde 3 s com o ventilador desligado. As cores mostram resfriamento, sem medir velocidade do ar. Vermelho indica o limite da escala ou mais."
         LiveMode.DIFFERENCE -> "Mostra o que mudou desde a referência: ligue um aparelho e veja só o que esquentou. Mantenha a câmera parada."
     })
+    if (i.liveMode == LiveMode.AIRFLOW) {
+        Chips(FlowView.entries, i.flowView, { it.label }) { view -> engine.edit { it.copy(flowView = view) } }
+        Hint(when (i.flowView) {
+            FlowView.NOW -> "Queda em relação à temperatura inicial."
+            FlowView.PEAK -> "Maior queda em cada ponto desde o início."
+            FlowView.RATE -> "Queda por segundo, atualizada a cada segundo."
+        })
+        Title("Limite do vermelho")
+        Chips(listOf(0.5f, 1f, 2f, 5f, 10f), i.flowSpan, {
+            "%.1f".format(it) + if (i.flowView == FlowView.RATE) " °C/s" else " °C"
+        }) { span -> engine.edit { it.copy(flowSpan = span) } }
+    }
     if (i.liveMode != LiveMode.NORMAL) TextButton({ engine.restartHold() }) { Text("Recomeçar a partir de agora") }
     Title("Orientação")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -10,7 +10,7 @@ enum class ScaleMode { AUTO, LOCKED, MANUAL, AREAS, AROUND }
 enum class IsoMode { OFF, ABOVE, BELOW, BETWEEN, OUTSIDE }
 enum class IsoStyle { PAINT, ONLY, HIDE }
 enum class SuperRes { OFF, BICUBIC, LANCZOS, MULTIFRAME }
-enum class LiveMode { NORMAL, HOLD_MAX, HOLD_MIN, DIFFERENCE }
+enum class LiveMode { NORMAL, HOLD_MAX, HOLD_MIN, DIFFERENCE, AIRFLOW }
 
 data class ImageOptions(
     val palette: Int = 0,
@@ -39,6 +39,8 @@ data class ImageOptions(
     val isoColor: Int = 0xff00e676.toInt(),
     val isolateAreas: Boolean = false,
     val liveMode: LiveMode = LiveMode.NORMAL,
+    val flowView: FlowView = FlowView.NOW,
+    val flowSpan: Float = 2f,
     val hotSpots: Boolean = false,
     val hotSpotDelta: Float = 1.5f,
     /** com escala fixa, máxima e mínima mostradas só consideram o que cabe nela */
@@ -69,6 +71,8 @@ class Output(
     val shownMax: Reading? = frameStats.max,
     val shownMin: Reading? = frameStats.min,
     val limited: Boolean = false,
+    val flowStatus: String? = null,
+    val perSecond: Boolean = false,
 )
 
 private const val CURVE = 1024
@@ -83,6 +87,8 @@ class Pipeline {
     private var smoothLo = Float.NaN
     private var smoothHi = Float.NaN
     private var held: Plane? = null
+    private var airflow = Airflow()
+    private var flowEnv: Environment? = null
     private var reference: Plane? = null
     private var lastMode = LiveMode.NORMAL
     private var lastCelsius = false
@@ -95,12 +101,12 @@ class Pipeline {
         set(value) { field = value; tableKey = null; table = null; lastMeta = null }
 
     fun reset() {
-        lastFrame = null; temporal.reset(); multi.reset(); held = null; reference = null
+        lastFrame = null; temporal.reset(); multi.reset(); held = null; reference = null; airflow = Airflow()
         lockLo = Float.NaN; smoothLo = Float.NaN; tableKey = null; table = null; lastMeta = null; extremeHold.clear()
     }
 
     /** Reinicia o pico/mínimo e toma o próximo quadro como nova referência da diferença. */
-    fun restartHold() { held = null; reference = null }
+    fun restartHold() { held = null; reference = null; airflow = Airflow() }
 
     private fun temperatureTable(meta: FrameMeta, env: Environment): Pair<FloatArray?, String?> {
         val r = radiometry ?: return null to "Sem calibração: mostrando valores brutos"
@@ -126,9 +132,10 @@ class Pipeline {
         val smoothed = if (!still) temporal.apply(raw, o.temporal).also { lastFrame = frame; lastSmoothed = it.copyOf() }
             else if (frame === lastFrame) lastSmoothed!!.copyOf()
             else FloatArray(PIXELS) { raw[it].toFloat() }
-        val (lut, note) = temperatureTable(FrameMeta.fromFrame(frame), env)
+        val meta = FrameMeta.fromFrame(frame)
+        val (lut, note) = temperatureTable(meta, env)
         val celsius = lut != null
-        if (celsius != lastCelsius) { lastCelsius = celsius; held = null; reference = null; smoothLo = Float.NaN; lockLo = Float.NaN; multi.reset() }
+        if (celsius != lastCelsius) { lastCelsius = celsius; held = null; reference = null; airflow = Airflow(); smoothLo = Float.NaN; lockLo = Float.NaN; multi.reset() }
 
         var sensor = Plane(SENSOR_W, SENSOR_H, smoothed)
         if (o.destripe) removeStripes(sensor, 6f)
@@ -140,8 +147,14 @@ class Pipeline {
         // "um passo" da unidade: 1 contagem bruta, ou cerca de 0,025 °C
         val unit = if (celsius) 0.025f else 1f
 
-        if (o.liveMode != lastMode) { lastMode = o.liveMode; held = null; reference = null; smoothLo = Float.NaN; lockLo = Float.NaN; multi.reset() }
+        if (o.liveMode != lastMode) { lastMode = o.liveMode; held = null; reference = null; airflow = Airflow(); smoothLo = Float.NaN; lockLo = Float.NaN; multi.reset() }
+        val flow = o.liveMode == LiveMode.AIRFLOW
         when (o.liveMode) {
+            LiveMode.AIRFLOW -> {
+                if (flowEnv != env) { airflow = Airflow(); flowEnv = env }
+                if (celsius) values = airflow.map(values, o.flowView, System.nanoTime() / 1_000_000L,
+                    !still && !meta.busy)
+            }
             LiveMode.NORMAL -> {}
             LiveMode.HOLD_MAX, LiveMode.HOLD_MIN -> {
                 val h = held
@@ -156,11 +169,11 @@ class Pipeline {
                 values = Plane(SENSOR_W, SENSOR_H, FloatArray(PIXELS) { values.v[it] - ref.v[it] })
             }
         }
-        val difference = o.liveMode == LiveMode.DIFFERENCE
+        val difference = flow || o.liveMode == LiveMode.DIFFERENCE
 
         val stats = Measure.whole(values)
         val measured = shapes.mapNotNull { s -> Measure.of(values, s)?.let { s to it } }
-        val hot = if (o.hotSpots) findHotSpots(values, if (celsius) o.hotSpotDelta else o.hotSpotDelta / unit) else emptyList()
+        val hot = if (!flow && o.hotSpots) findHotSpots(values, if (celsius) o.hotSpotDelta else o.hotSpotDelta / unit) else emptyList()
         val areaMask = Measure.mask(shapes)
 
         // ---- escala ----
@@ -197,6 +210,7 @@ class Pipeline {
         if (difference && o.scaleMode != ScaleMode.LOCKED) {
             val m = max(abs(lo), abs(hi)); lo = -m; hi = m
         }
+        if (flow && celsius) { lo = 0f; hi = o.flowSpan.coerceIn(0.5f, 10f) }
         val span = max(hi - lo, unit)
         val areaFocus = areaMask != null && (o.isolateAreas || o.scaleMode == ScaleMode.AREAS)
         val limited = !areaFocus && o.extremesInScale && !difference &&
@@ -248,7 +262,7 @@ class Pipeline {
 
         // ---- contraste, com realce de detalhe se pedido ----
         val base = when {
-            o.contrast != Contrast.DETAIL -> null
+            flow || o.contrast != Contrast.DETAIL -> null
             // a base é lisa: calculada nos pixels reais e ampliada, custa bem menos
             multiFrame -> scaler.resize(guidedBase(values, 3, (unit * 24f).pow(2)), shown.w, shown.h, Resampler.BILINEAR)
             else -> guidedBase(shown, 3, (unit * 24f).pow(2))
@@ -277,15 +291,15 @@ class Pipeline {
         if (o.sharpen > 0f && factor > 1) sharpen(large, o.sharpen * (if (multiFrame) 0.7f else 1.1f), if (factor > 2) 2 else 1)
 
         // ---- cores, isotermas e isolamento de áreas ----
-        val palette = PALETTES[o.palette.coerceIn(PALETTES.indices)]
-        val gammaTable = FloatArray(1024) { ((it / 1023f).pow(1f / o.gamma.coerceIn(0.3f, 3f)) + o.brightness).coerceIn(0f, 1f) }
-        val iso = o.isoMode != IsoMode.OFF
+        val palette = if (flow && celsius) flowPalette else PALETTES[o.palette.coerceIn(PALETTES.indices)]
+        val gammaTable = FloatArray(1024) { if (flow) it / 1023f else ((it / 1023f).pow(1f / o.gamma.coerceIn(0.3f, 3f)) + o.brightness).coerceIn(0f, 1f) }
+        val iso = !flow && o.isoMode != IsoMode.OFF
         val isolate = o.isolateAreas && areaMask != null
         val fineValues = if (iso) scaler.resize(if (multiFrame) fine else values, width, height,
             if (factor > 1) Resampler.BILINEAR else Resampler.NEAREST) else null
         val isoLo = min(o.isoLo, o.isoHi)
         val isoHi = max(o.isoLo, o.isoHi)
-        val bands = o.bands
+        val bands = if (flow) 0 else o.bands
         fun step(g: Float) = if (bands < 2) g else (min((g * bands).toInt(), bands - 1)) / (bands - 1f)
         val pixels = IntArray(width * height)
         Parallel.ranges(height) { from, to -> for (y in from until to) {
@@ -294,7 +308,7 @@ class Pipeline {
             for (x in 0 until width) {
                 val i = row + x
                 val g = gammaTable[(large.v[i] * 1023f).toInt().coerceIn(0, 1023)]
-                var color = palette.color(step(g), o.invert)
+                var color = palette.color(step(g), !flow && o.invert)
                 if (fineValues != null) {
                     val v = fineValues.v[i]
                     val match = when (o.isoMode) {
@@ -316,11 +330,19 @@ class Pipeline {
         } }
 
         // ---- barra de escala: inverte a curva para os rótulos continuarem lineares em valor ----
-        val legend = IntArray(256) { palette.color(step(gammaTable[(mapped(lo + span * it / 255f) * 1023f).toInt().coerceIn(0, 1023)]), o.invert) }
+        val legend = IntArray(256) { palette.color(step(gammaTable[(mapped(lo + span * it / 255f) * 1023f).toInt().coerceIn(0, 1023)]), !flow && o.invert) }
 
         return Output(
             width, height, pixels, values, celsius, difference, stats, lo, lo + span, legend, histogram,
             measured, hot, note, if (multiFrame) multi.used + 1 else 1, within.first, within.second, limited,
+            when {
+                !flow -> null
+                !celsius -> "Fluxo indisponível sem calibração"
+                still -> "Fluxo pausado · use a câmera ao vivo"
+                meta.busy -> "Aguardando calibração"
+                else -> airflow.status
+            },
+            flow && celsius && o.flowView == FlowView.RATE,
         )
     }
 

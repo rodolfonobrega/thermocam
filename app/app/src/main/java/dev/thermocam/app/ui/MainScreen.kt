@@ -299,7 +299,7 @@ private fun Readouts(engine: Engine) {
             ) {
                 Icon(icon, label, tint = if (active) color else Muted, modifier = Modifier.size(13.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(v?.let { formatValue(it, out.celsius, out.difference, unit) } ?: "—",
+                Text(v?.let { out.measureText(it, unit) } ?: "—",
                     fontSize = 15.sp, fontWeight = FontWeight.SemiBold, style = tnumStyle(), maxLines = 1)
             }
         }
@@ -350,7 +350,7 @@ private fun SideLegend(engine: Engine) {
     var editing by remember { mutableStateOf<ScaleEdit?>(null) }
     editing?.let { ScaleEditor(engine, it) { editing = null } }
     Column(Modifier.width(56.dp).fillMaxHeight().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(formatValue(out.scaleHi, out.celsius, out.difference, unit), fontSize = 11.sp, style = tnumStyle(), maxLines = 1,
+        Text(out.measureText(out.scaleHi, unit), fontSize = 11.sp, style = tnumStyle(), maxLines = 1,
             modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.HIGH }.padding(horizontal = 4.dp, vertical = 3.dp))
         Canvas(Modifier.weight(1f).width(52.dp).padding(horizontal = 6.dp, vertical = 4.dp)
             .scaleGestures(engine, true, { dragging = it }) { editing = ScaleEdit.BOTH }) {
@@ -373,7 +373,7 @@ private fun SideLegend(engine: Engine) {
                 drawRect(Color.White, Offset(0f, a), Size(size.width, b - a), style = Stroke(2.dp.toPx()))
             }
         }
-        Text(formatValue(out.scaleLo, out.celsius, out.difference, unit), fontSize = 11.sp, style = tnumStyle(), maxLines = 1,
+        Text(out.measureText(out.scaleLo, unit), fontSize = 11.sp, style = tnumStyle(), maxLines = 1,
             modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.LOW }.padding(horizontal = 4.dp, vertical = 3.dp))
         val mode = engine.settings.image.scaleMode
         val locked = mode != ScaleMode.AUTO
@@ -417,7 +417,7 @@ private fun Legend(engine: Engine) {
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(formatValue(out.scaleLo, out.celsius, out.difference, unit), fontSize = 11.sp, style = tnumStyle(),
+            Text(out.measureText(out.scaleLo, unit), fontSize = 11.sp, style = tnumStyle(),
                 modifier = Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.LOW }.padding(vertical = 1.dp))
             val mode = engine.settings.image.scaleMode
             val locked = mode != ScaleMode.AUTO
@@ -434,7 +434,7 @@ private fun Legend(engine: Engine) {
                     fontSize = 10.sp, color = if (dragging != null) Color.White else if (locked) Accent else Muted,
                 )
             }
-            Text(formatValue(out.scaleHi, out.celsius, out.difference, unit), fontSize = 11.sp, style = tnumStyle(), textAlign = TextAlign.End,
+            Text(out.measureText(out.scaleHi, unit), fontSize = 11.sp, style = tnumStyle(), textAlign = TextAlign.End,
                 modifier = Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.HIGH }.padding(vertical = 1.dp))
         }
     }
@@ -545,6 +545,9 @@ private fun Banners(engine: Engine, modifier: Modifier) {
 
         val s = engine.settings
         val i = s.image
+        if (i.liveMode == LiveMode.AIRFLOW) engine.scene?.out?.flowStatus?.let {
+            pill(it, Icons.Rounded.Info, Color(0xEA064957))
+        }
         val areaFocus = i.isolateAreas && engine.shapes.any { it.isArea }
         if (areaFocus || i.isoMode != IsoMode.OFF || i.liveMode != LiveMode.NORMAL || i.hotSpots || s.fusion != Fusion.OFF) {
             Row(
@@ -565,11 +568,12 @@ private fun Banners(engine: Engine, modifier: Modifier) {
                     }
                 }
                 if (areaFocus) modePill("Só nas áreas") { engine.toggleAreaFocus() }
-                if (i.isoMode != IsoMode.OFF) modePill("Faixa") { engine.edit { it.copy(isoMode = IsoMode.OFF) } }
+                if (i.liveMode != LiveMode.AIRFLOW && i.isoMode != IsoMode.OFF) modePill("Faixa") { engine.edit { it.copy(isoMode = IsoMode.OFF) } }
                 if (i.liveMode != LiveMode.NORMAL) {
                     val label = when (i.liveMode) {
                         LiveMode.HOLD_MAX -> "Reter máx."
                         LiveMode.HOLD_MIN -> "Reter mín."
+                        LiveMode.AIRFLOW -> "Fluxo · " + i.flowView.label
                         LiveMode.DIFFERENCE -> "Diferença"
                         LiveMode.NORMAL -> ""
                     }
@@ -585,7 +589,7 @@ private fun Banners(engine: Engine, modifier: Modifier) {
                         Icon(Icons.Rounded.Close, "Sair de $label", tint = Accent, modifier = Modifier.size(13.dp).clickable { engine.edit { it.copy(liveMode = LiveMode.NORMAL) } })
                     }
                 }
-                if (i.hotSpots) modePill("Pontos quentes") { engine.edit { it.copy(hotSpots = false) } }
+                if (i.liveMode != LiveMode.AIRFLOW && i.hotSpots) modePill("Pontos quentes") { engine.edit { it.copy(hotSpots = false) } }
                 if (s.fusion != Fusion.OFF) modePill("Fusão") { engine.update(s.copy(fusion = Fusion.OFF)) }
             }
         }

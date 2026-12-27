@@ -129,6 +129,7 @@ Cenários prontos: Geral, Elétrica, Casa e umidade, Procurar aparelhos, Eletrô
 
 Meus cenários: "+ Salvar atual" guarda a sua combinação de imagem, escala, material e alarmes com um nome. Toque para aplicar; o ✕ apaga.
 
+Fluxo de ar (Modos e Tempo): fixe a câmera diante de uma superfície como um pano úmido esticado. Deixe o ventilador desligado durante os 3 segundos de referência e ligue quando avisado. A vista Instantânea mostra a queda atual, Acumulada guarda a maior queda e Dinâmica mostra a taxa de resfriamento por segundo. Ajuste o limite do vermelho em Imagem no tempo. O mapa mostra resfriamento da superfície, que também pode ocorrer por evaporação sem vento. Não mede velocidade nem direção do ar. Se mover a câmera, recomece.
 Imagem no tempo: Reter máximas ou mínimas guarda o extremo de cada pixel; Diferença mostra o que mudou desde a referência. Mantenha a câmera parada. "Recomeçar" toma uma nova referência.
 
 Orientação: gira ou espelha, conforme o lado em que você encaixa a câmera.

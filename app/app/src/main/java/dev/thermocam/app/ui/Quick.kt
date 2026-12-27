@@ -92,7 +92,7 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                     for (shape in engine.shapes) {
                         val st = statsMap[shape.id]
                         val reading = if (out != null && st != null) {
-                            " " + formatValue(representative(shape to st), out.celsius, out.difference, s.unit, false)
+                            " " + out.measureText(representative(shape to st), s.unit, false)
                         } else ""
                         Row(
                             Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x66090B10))
@@ -300,6 +300,7 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                         LiveMode.NORMAL -> "Tempo: Normal"
                         LiveMode.HOLD_MAX -> "Reter máximas"
                         LiveMode.HOLD_MIN -> "Reter mínimas"
+                        LiveMode.AIRFLOW -> "Fluxo de ar"
                         LiveMode.DIFFERENCE -> "Diferença"
                     }
                     val selected = s.image.liveMode == m
@@ -310,6 +311,13 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                             modesMenu = false
                         },
                         trailingIcon = if (selected) { { Icon(Icons.Rounded.Check, null, tint = Accent, modifier = Modifier.size(16.dp)) } } else null,
+                    )
+                }
+                if (s.image.liveMode == LiveMode.AIRFLOW) {
+                    for (view in FlowView.entries) DropdownMenuItem(
+                        text = { Text("Fluxo · " + view.label) },
+                        onClick = { engine.edit { it.copy(flowView = view) }; modesMenu = false },
+                        trailingIcon = { if (s.image.flowView == view) Icon(Icons.Rounded.Check, null) },
                     )
                 }
                 if (timeActive) {
@@ -386,7 +394,7 @@ fun SelectedShapeBar(engine: Engine, selectedId: Int?, onDismiss: () -> Unit) {
     val out = engine.scene?.out ?: return
     val st = out.shapes.firstOrNull { it.first.id == selectedId }?.second
     val unit = engine.settings.unit
-    fun f(v: Float, difference: Boolean = out.difference) = formatValue(v, out.celsius, difference, unit, false)
+    fun f(v: Float, difference: Boolean = out.difference) = if (difference == out.difference) out.measureText(v, unit, false) else formatValue(v, out.celsius, difference, unit, false)
 
     var renaming by remember { mutableStateOf(false) }
     var limiting by remember { mutableStateOf(false) }

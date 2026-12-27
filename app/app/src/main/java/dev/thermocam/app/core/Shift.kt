@@ -22,22 +22,38 @@ private fun shrink(p: Plane, f: Int) = Plane(p.w / f, p.h / f).also { out ->
 }
 
 /** Correlação dos contornos na região em comum; -1 se a sobreposição for pequena demais. */
-private fun match(a: Plane, b: Plane, dx: Int, dy: Int, border: Int): Float {
+private fun match(a: Plane, b: Plane, dx: Int, dy: Int, border: Int, stride: Int = 1): Float {
     val x0 = maxOf(border, border - dx); val x1 = minOf(a.w - border, b.w - border - dx)
     val y0 = maxOf(border, border - dy); val y1 = minOf(a.h - border, b.h - border - dy)
     if (x1 <= x0 || y1 <= y0 || (x1 - x0) * (y1 - y0) < a.w * a.h * 0.3f) return -1f
     var sa = 0.0; var sb = 0.0; var saa = 0.0; var sbb = 0.0; var sab = 0.0
-    for (y in y0 until y1) {
+    var samples = 0
+    for (y in y0 until y1 step stride) {
         var i = y * a.w + x0
         var k = (y + dy) * b.w + x0 + dx
-        for (x in x0 until x1) {
-            val u = a.v[i++].toDouble(); val v = b.v[k++].toDouble()
+        for (x in x0 until x1 step stride) {
+            val u = a.v[i].toDouble(); val v = b.v[k].toDouble()
+            i += stride; k += stride; samples++
             sa += u; sb += v; saa += u * u; sbb += v * v; sab += u * v
         }
     }
-    val n = ((x1 - x0) * (y1 - y0)).toDouble()
+    val n = samples.toDouble()
     val va = saa - sa * sa / n; val vb = sbb - sb * sb / n
     return if (va <= 1e-9 || vb <= 1e-9) -1f else ((sab - sa * sb / n) / sqrt(va * vb)).toFloat()
+}
+
+/** Busca local amostrada para compensar tremores sem a busca ampla do panorama. */
+internal fun smallShift(a: Plane, b: Plane): Shift {
+    val ea = edgesOf(a)
+    val eb = edgesOf(b)
+    val zero = match(ea, eb, 0, 0, 3, 4)
+    var best = Shift(0, 0, zero)
+    for (dy in -3..3) for (dx in -3..3) {
+        val score = match(ea, eb, dx, dy, 3, 4)
+        if (score > best.score && score > zero + 0.05f && score >= SHIFT_TRUSTED)
+            best = Shift(dx, dy, score)
+    }
+    return best
 }
 
 /** Procura o deslocamento entre duas imagens da mesma cena, primeiro em resolução reduzida. */

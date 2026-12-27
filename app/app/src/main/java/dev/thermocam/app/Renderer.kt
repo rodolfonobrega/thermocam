@@ -70,7 +70,7 @@ class Renderer(private val density: Float) {
         text.setShadowLayer(3f * u, 0f, 0f, Color.BLACK)
         line.setShadowLayer(2f * u, 0f, 0f, Color.BLACK)
         fun map(x: Float, y: Float) = floatArrayOf(x, y).also { m.mapPoints(it) }
-        fun value(v: Float) = formatValue(v, out.celsius, out.difference, s.unit, false)
+        fun value(v: Float) = out.measureText(v, s.unit, false)
         fun label(x: Float, y: Float, content: String, color: Int) {
             val width = text.measureText(content)
             val padX = 4.5f * u
