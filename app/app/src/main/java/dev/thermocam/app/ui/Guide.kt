@@ -80,7 +80,7 @@ Escalas prontas (aba Escala): um toque aplica só uma escala manual comum (corpo
 Por padrão, as miras procuram na imagem inteira. Com escala travada, manual ou em volta do centro, "Máxima e mínima mostradas" escolhe: só dentro da escala (as miras e os cartões, que passam a dizer "na escala", ignoram o que passa dos limites e, quando algo passa bem do limite, também o contorno borrado em volta) ou da imagem inteira. Um traço (—) significa que nada cabe na escala. Alarmes, gráfico e captura de recordes continuam olhando a imagem inteira.
 
 Abertura mínima: evita que uma parede uniforme vire ruído colorido (2 a 4 °C).
-Ignorar extremos: pontinhos muito quentes ou frios não comandam a escala (0,5%)."""),
+Ignorar extremos: em 0% (padrão), até um ponto isolado entra na escala. Aumente para descartar uma porcentagem dos pixels de cada extremo."""),
     Topic("As abas", "Aba Faixa", """
 Também chamada de isoterma: destaca só as temperaturas que interessam.
 

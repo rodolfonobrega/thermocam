@@ -6,6 +6,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ExtrasTest {
+    @Test fun migrateOnlyLegacyClipDefault() {
+        fun legacy(percent: Double) = settingsFromJson(
+            JSONObject().put("image", JSONObject().put("clip", percent))
+        ).image.clipPercent
+        assertEquals(0f, legacy(0.5), 0f)
+        assertEquals(2f, legacy(2.0), 0f)
+        val custom = Settings(image = ImageOptions(clipPercent = 0.5f))
+        assertEquals(0.5f, settingsFromJson(custom.toJson()).image.clipPercent, 0f)
+    }
+
     @Test fun dewAndMold() {
         assertEquals(9.3, dewPoint(20.0, 50.0), 0.1)
         assertEquals(12.6, moldPoint(20.0, 50.0), 0.1)

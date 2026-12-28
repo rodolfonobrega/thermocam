@@ -31,7 +31,7 @@ data class ImageOptions(
     val aroundSpan: Float = 5f,        // ± em volta do centro
     val bands: Int = 0,                // 0 = cores contínuas; senão, número de degraus
     val minSpan: Float = 3f,
-    val clipPercent: Float = 0.5f,
+    val clipPercent: Float = 0f,
     val isoMode: IsoMode = IsoMode.OFF,
     val isoStyle: IsoStyle = IsoStyle.PAINT,
     val isoLo: Float = 25f,
@@ -81,9 +81,9 @@ class Pipeline {
     private val temporal = TemporalDenoiser()
     private val multi = MultiFrame()
     private val scaler = Scaler()
-    private var lockLo = Float.NaN
+    private data class Scale(val lo: Float, val hi: Float, val curve: FloatArray, val contrast: Contrast)
     private val extremeHold = Measure.Hold()
-    private var lockHi = Float.NaN
+    private var lastScale: Scale? = null
     private var smoothLo = Float.NaN
     private var smoothHi = Float.NaN
     private var held: Plane? = null
@@ -102,7 +102,7 @@ class Pipeline {
 
     fun reset() {
         lastFrame = null; temporal.reset(); multi.reset(); held = null; reference = null; airflow = Airflow()
-        lockLo = Float.NaN; smoothLo = Float.NaN; tableKey = null; table = null; lastMeta = null; extremeHold.clear()
+        lastScale = null; smoothLo = Float.NaN; tableKey = null; table = null; lastMeta = null; extremeHold.clear()
     }
 
     /** Reinicia o pico/mínimo e toma o próximo quadro como nova referência da diferença. */
@@ -135,7 +135,7 @@ class Pipeline {
         val meta = FrameMeta.fromFrame(frame)
         val (lut, note) = temperatureTable(meta, env)
         val celsius = lut != null
-        if (celsius != lastCelsius) { lastCelsius = celsius; held = null; reference = null; airflow = Airflow(); smoothLo = Float.NaN; lockLo = Float.NaN; multi.reset() }
+        if (celsius != lastCelsius) { lastCelsius = celsius; held = null; reference = null; airflow = Airflow(); smoothLo = Float.NaN; lastScale = null; multi.reset() }
 
         var sensor = Plane(SENSOR_W, SENSOR_H, smoothed)
         if (o.destripe) removeStripes(sensor, 6f)
@@ -147,7 +147,7 @@ class Pipeline {
         // "um passo" da unidade: 1 contagem bruta, ou cerca de 0,025 °C
         val unit = if (celsius) 0.025f else 1f
 
-        if (o.liveMode != lastMode) { lastMode = o.liveMode; held = null; reference = null; airflow = Airflow(); smoothLo = Float.NaN; lockLo = Float.NaN; multi.reset() }
+        if (o.liveMode != lastMode) { lastMode = o.liveMode; held = null; reference = null; airflow = Airflow(); smoothLo = Float.NaN; lastScale = null; multi.reset() }
         val flow = o.liveMode == LiveMode.AIRFLOW
         when (o.liveMode) {
             LiveMode.AIRFLOW -> {
@@ -189,14 +189,16 @@ class Pipeline {
             autoLo = mid - minSpan / 2; autoHi = mid + minSpan / 2
         }
         if (smoothLo.isNaN() || still) { smoothLo = autoLo; smoothHi = autoHi }
-        else { smoothLo += (autoLo - smoothLo) * 0.18f; smoothHi += (autoHi - smoothHi) * 0.18f }
+        else {
+            // Inclui novos extremos imediatamente e suaviza só a contração.
+            smoothLo = min(autoLo, smoothLo + (autoLo - smoothLo) * 0.18f)
+            smoothHi = max(autoHi, smoothHi + (autoHi - smoothHi) * 0.18f)
+        }
+        val locked = lastScale.takeIf { o.scaleMode == ScaleMode.LOCKED }
         var lo = smoothLo
         var hi = smoothHi
         when (o.scaleMode) {
-            ScaleMode.LOCKED -> {
-                if (lockLo.isNaN()) { lockLo = lo; lockHi = hi }
-                lo = lockLo; hi = lockHi
-            }
+            ScaleMode.LOCKED -> if (locked != null) { lo = locked.lo; hi = locked.hi }
             ScaleMode.MANUAL -> if (celsius && !difference) { lo = min(o.manualLo, o.manualHi - 0.1f); hi = o.manualHi }
             ScaleMode.AROUND -> {
                 var sum = 0f
@@ -206,8 +208,7 @@ class Pipeline {
             }
             else -> {}
         }
-        if (o.scaleMode != ScaleMode.LOCKED) lockLo = Float.NaN
-        if (difference && o.scaleMode != ScaleMode.LOCKED) {
+        if (difference && locked == null) {
             val m = max(abs(lo), abs(hi)); lo = -m; hi = m
         }
         if (flow && celsius) { lo = 0f; hi = o.flowSpan.coerceIn(0.5f, 10f) }
@@ -231,8 +232,10 @@ class Pipeline {
             val i = ((v - lo) / span * 64f).toInt()
             if (i in 0..63) histogram[i]++
         }
-        val curve = FloatArray(CURVE + 1) { it / CURVE.toFloat() }
-        if (o.contrast != Contrast.LINEAR && !difference) {
+        // A trava conserva também a equalização da última imagem exibida.
+        val frozen = locked?.takeIf { it.contrast == o.contrast }
+        val curve = frozen?.curve ?: FloatArray(CURVE + 1) { it / CURVE.toFloat() }
+        if (frozen == null && o.contrast != Contrast.LINEAR && !difference) {
             val bins = IntArray(CURVE)
             for (v in values.v) bins[((v - lo) / span * (CURVE - 1)).toInt().coerceIn(0, CURVE - 1)]++
             // equalização com teto: regiões enormes (fundo) não roubam todas as cores
@@ -247,6 +250,8 @@ class Pipeline {
                 if (i < CURVE) acc += bins[i]
             }
         }
+
+        lastScale = Scale(lo, lo + span, curve, o.contrast)
 
         // ---- resolução ----
         val multiFrame = o.superRes == SuperRes.MULTIFRAME && !still && o.liveMode == LiveMode.NORMAL

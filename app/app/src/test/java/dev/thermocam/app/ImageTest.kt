@@ -201,6 +201,34 @@ class ImageTest {
         assertTrue(found[0].delta > 2.5f)
     }
 
+    @Test fun autoIncludesIsolatedPeaksAndLockKeepsColors() {
+        fun scene(background: Int, peak: Int) = ByteArray(FRAME_BYTES).also { bytes ->
+            for (i in 0 until PIXELS) {
+                val v = when (i) { 0 -> 2000; 1 -> peak; 2 -> 3000; else -> background }
+                bytes[2 * i] = v.toByte()
+                bytes[2 * i + 1] = (v shr 8).toByte()
+            }
+        }
+        for (contrast in Contrast.entries) {
+            val pipeline = Pipeline()
+            val o = ImageOptions(temporal = 0, spatial = false, destripe = false, superRes = SuperRes.OFF,
+                contrast = contrast, detail = 0f)
+            fun run(bg: Int, peak: Int, options: ImageOptions = o) =
+                pipeline.process(scene(bg, peak), options, Environment(), emptyList())
+            run(2500, 3400)
+            val auto = run(2500, 3800)
+            assertEquals(3800f, auto.scaleHi, 0f)
+            assertEquals(2000f, auto.scaleLo, 0f)
+            val locked = o.copy(scaleMode = ScaleMode.LOCKED)
+            repeat(3) {
+                val next = run(3600, 4500, locked)
+                assertEquals(auto.scaleHi, next.scaleHi, 0f)
+                assertTrue(auto.legend.contentEquals(next.legend))
+                assertEquals(auto.pixels[2], next.pixels[2])
+            }
+        }
+    }
+
     @Test fun lockedAndManualScalesStayPut() {
         val photo = frame()
         val pipeline = Pipeline().apply { radiometry = Radiometry(Calibration(photo.calibration)) }

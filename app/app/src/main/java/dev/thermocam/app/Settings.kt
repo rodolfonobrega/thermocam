@@ -140,7 +140,7 @@ fun Settings.toJson(): JSONObject {
             .put("spatial", i.spatial).put("destripe", i.destripe).put("sharpen", i.sharpen.toDouble())
             .put("superRes", i.superRes.name).put("factor", i.factor).put("scaleMode", i.scaleMode.name)
             .put("manualLo", i.manualLo.toDouble()).put("manualHi", i.manualHi.toDouble()).put("minSpan", i.minSpan.toDouble())
-            .put("clip", i.clipPercent.toDouble()).put("isoMode", i.isoMode.name).put("isoStyle", i.isoStyle.name)
+            .put("clipPercent", i.clipPercent.toDouble()).put("isoMode", i.isoMode.name).put("isoStyle", i.isoStyle.name)
             .put("isoLo", i.isoLo.toDouble()).put("isoHi", i.isoHi.toDouble()).put("isoColor", i.isoColor)
             .put("isolate", i.isolateAreas).put("around", i.aroundSpan.toDouble()).put("bands", i.bands).put("hotSpots", i.hotSpots).put("hotSpotDelta", i.hotSpotDelta.toDouble()).put("inScale", i.extremesInScale).put("markTol", i.markTolerance.toDouble()).put("flowSpan", i.flowSpan.toDouble()))
         .put("env", env.toJson())
@@ -174,7 +174,7 @@ fun settingsFromJson(o: JSONObject): Settings {
             destripe = i.optBoolean("destripe", di.destripe), sharpen = i.f("sharpen", di.sharpen),
             superRes = i.pick("superRes", di.superRes), factor = i.optInt("factor", di.factor),
             scaleMode = i.pick("scaleMode", di.scaleMode), manualLo = i.f("manualLo", di.manualLo), manualHi = i.f("manualHi", di.manualHi),
-            minSpan = i.f("minSpan", di.minSpan), clipPercent = i.f("clip", di.clipPercent), isoMode = i.pick("isoMode", di.isoMode),
+            minSpan = i.f("minSpan", di.minSpan), clipPercent = i.f("clipPercent", i.f("clip", di.clipPercent).takeUnless { it == 0.5f } ?: di.clipPercent), isoMode = i.pick("isoMode", di.isoMode),
             isoStyle = i.pick("isoStyle", di.isoStyle), isoLo = i.f("isoLo", di.isoLo), isoHi = i.f("isoHi", di.isoHi),
             isoColor = i.optInt("isoColor", di.isoColor), isolateAreas = i.optBoolean("isolate"), aroundSpan = i.f("around", di.aroundSpan), bands = i.optInt("bands", di.bands),
             hotSpots = i.optBoolean("hotSpots"), hotSpotDelta = i.f("hotSpotDelta", di.hotSpotDelta), extremesInScale = i.optBoolean("inScale", di.extremesInScale), markTolerance = i.f("markTol", di.markTolerance), flowSpan = i.f("flowSpan", di.flowSpan),

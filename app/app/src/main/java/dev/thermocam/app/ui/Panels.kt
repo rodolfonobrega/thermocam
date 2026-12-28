@@ -118,7 +118,7 @@ fun ScalePanel(engine: Engine) {
         }
     }
     Hint(when (i.scaleMode) {
-        ScaleMode.AUTO -> "Acompanha a cena. Ótima para procurar coisas."
+        ScaleMode.AUTO -> "Inclui a mínima e a máxima da cena quando Ignorar extremos está em 0%."
         ScaleMode.LOCKED -> "Congela os limites atuais: a mesma cor passa a significar sempre a mesma temperatura."
         ScaleMode.MANUAL -> "Você define o mínimo e o máximo. Ex.: corpo 28 a 38; casa 15 a 30; eletrônica 20 a 80."
         ScaleMode.AREAS -> "Calcula a escala só com o que está dentro das áreas desenhadas em Medir."
@@ -148,7 +148,7 @@ fun ScalePanel(engine: Engine) {
         Knob("Abertura mínima", i.minSpan, 0.5f..15f, formatValue(i.minSpan, true, true, engine.settings.unit).removePrefix("+"),
             "Impede que uma parede uniforme vire um mar de ruído colorido. 2 a 4 °C é bom; diminua para achar diferenças sutis.") { v -> engine.edit { it.copy(minSpan = v) } }
         Knob("Ignorar extremos", i.clipPercent, 0f..5f, "%.1f%%".format(i.clipPercent),
-            "Pixels muito quentes ou frios e pequenos não comandam a escala. 0,5% é o normal.") { v -> engine.edit { it.copy(clipPercent = v) } }
+            "Em 0%, inclui todos os pixels. Acima de 0%, descarta essa porcentagem em cada ponta da escala, sem alterar as medições.") { v -> engine.edit { it.copy(clipPercent = v) } }
     }
     ResetTab("a escala") { engine.edit { it.scaleTabDefaults() }; engine.message = "Aba Escala restaurada." }
 }

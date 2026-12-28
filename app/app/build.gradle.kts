@@ -11,8 +11,8 @@ android {
         applicationId = "dev.thermocam.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.1.0"
+        versionCode = 11
+        versionName = "1.1.1"
     }
     buildFeatures { compose = true }
     // versão otimizada (muito mais rápida que a de depuração), assinada com a chave local de testes
