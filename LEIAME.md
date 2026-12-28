@@ -38,6 +38,10 @@ A versão "release" é assinada com a chave de depuração deste PC (uso pessoal
 - A importação de fotos do app antigo foi retirada; o app traz só a calibração da câmera EA6311888.
 
 ## Novo na 1.1.1
+- O app abre sempre em escala automática quando ficou travada (a manual continua salva).
+- A escala travada não se perde ao voltar para o app nem com um quadro inválido da câmera.
+- Na escala manual com Realce de detalhe, as cores não mudam mais conforme a cena.
+- "Salvar ajustes atuais…" no menu Modos e Tempo cria cenários próprios; uma escala travada é salva como manual.
 - Miras e cartões mostram sempre a máxima e a mínima reais (ou as da área, na análise por área). Saiu a opção "só dentro da escala" / "na imagem toda" e, com ela, o ajuste "Estabilidade das marcas".
 - ▲ e ▼ na barra de escala avisam quando há temperatura fora dela, também nas fotos e vídeos exportados. Têm uma folga de 0,3 °C ou 2% da escala, para o ruído não fazê-los piscar.
 - A escala automática inclui os picos isolados (Ignorar extremos em 0% por padrão).

@@ -84,7 +84,8 @@ class Pipeline {
     private val multi = MultiFrame()
     private val scaler = Scaler()
     private data class Scale(val lo: Float, val hi: Float, val curve: FloatArray, val contrast: Contrast)
-    private var lastScale: Scale? = null
+    /** Trava guardada por unidade (°C ou bruto): um quadro sem °C não apaga a trava em °C. */
+    private val locks = arrayOfNulls<Scale>(2)
     private var smoothLo = Float.NaN
     private var smoothHi = Float.NaN
     private var held: Plane? = null
@@ -101,9 +102,11 @@ class Pipeline {
     var radiometry: Radiometry? = null
         set(value) { field = value; tableKey = null; table = null; lastMeta = null }
 
-    fun reset() {
+    /** keepLock: a mesma câmera voltando (app reaberto, cabo mexido) mantém a escala travada. */
+    fun reset(keepLock: Boolean = false) {
+        if (!keepLock) locks.fill(null)
         lastFrame = null; temporal.reset(); multi.reset(); held = null; reference = null; airflow = Airflow()
-        lastScale = null; smoothLo = Float.NaN; tableKey = null; table = null; lastMeta = null
+        smoothLo = Float.NaN; tableKey = null; table = null; lastMeta = null
     }
 
     /** Reinicia o pico/mínimo e toma o próximo quadro como nova referência da diferença. */
@@ -136,7 +139,7 @@ class Pipeline {
         val meta = FrameMeta.fromFrame(frame)
         val (lut, note) = temperatureTable(meta, env)
         val celsius = lut != null
-        if (celsius != lastCelsius) { lastCelsius = celsius; held = null; reference = null; airflow = Airflow(); smoothLo = Float.NaN; lastScale = null; multi.reset() }
+        if (celsius != lastCelsius) { lastCelsius = celsius; held = null; reference = null; airflow = Airflow(); smoothLo = Float.NaN; multi.reset() }
 
         var sensor = Plane(SENSOR_W, SENSOR_H, smoothed)
         if (o.destripe) removeStripes(sensor, 6f)
@@ -148,7 +151,7 @@ class Pipeline {
         // "um passo" da unidade: 1 contagem bruta, ou cerca de 0,025 °C
         val unit = if (celsius) 0.025f else 1f
 
-        if (o.liveMode != lastMode) { lastMode = o.liveMode; held = null; reference = null; airflow = Airflow(); smoothLo = Float.NaN; lastScale = null; multi.reset() }
+        if (o.liveMode != lastMode) { lastMode = o.liveMode; held = null; reference = null; airflow = Airflow(); smoothLo = Float.NaN; locks.fill(null); multi.reset() }
         val flow = o.liveMode == LiveMode.AIRFLOW
         when (o.liveMode) {
             LiveMode.AIRFLOW -> {
@@ -195,7 +198,8 @@ class Pipeline {
             smoothLo = min(autoLo, smoothLo + (autoLo - smoothLo) * 0.18f)
             smoothHi = max(autoHi, smoothHi + (autoHi - smoothHi) * 0.18f)
         }
-        val locked = lastScale.takeIf { o.scaleMode == ScaleMode.LOCKED }
+        val slot = if (celsius) 0 else 1
+        val locked = locks[slot].takeIf { o.scaleMode == ScaleMode.LOCKED }
         var lo = smoothLo
         var hi = smoothHi
         when (o.scaleMode) {
@@ -230,7 +234,9 @@ class Pipeline {
         // A trava conserva também a equalização da última imagem exibida.
         val frozen = locked?.takeIf { it.contrast == o.contrast }
         val curve = frozen?.curve ?: FloatArray(CURVE + 1) { it / CURVE.toFloat() }
-        if (frozen == null && o.contrast != Contrast.LINEAR && !difference) {
+        // na manual os limites são fixos, então o realce de detalhe não pode redistribuir as cores pela cena
+        val fixedTones = o.scaleMode == ScaleMode.MANUAL && o.contrast == Contrast.DETAIL
+        if (frozen == null && o.contrast != Contrast.LINEAR && !difference && !fixedTones) {
             val bins = IntArray(CURVE)
             for (v in values.v) bins[((v - lo) / span * (CURVE - 1)).toInt().coerceIn(0, CURVE - 1)]++
             // equalização com teto: regiões enormes (fundo) não roubam todas as cores
@@ -246,7 +252,7 @@ class Pipeline {
             }
         }
 
-        lastScale = Scale(lo, lo + span, curve, o.contrast)
+        locks[slot] = Scale(lo, lo + span, curve, o.contrast)
 
         // ---- resolução ----
         val multiFrame = o.superRes == SuperRes.MULTIFRAME && !still && o.liveMode == LiveMode.NORMAL

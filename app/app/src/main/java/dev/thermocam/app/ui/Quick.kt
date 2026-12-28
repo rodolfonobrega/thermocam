@@ -46,6 +46,8 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
     var palettes by remember { mutableStateOf(false) }
     var layersMenu by remember { mutableStateOf(false) }
     var modesMenu by remember { mutableStateOf(false) }
+    var namingMode by remember { mutableStateOf(false) }
+    if (namingMode) TextDialog("Nome do cenário", "", { namingMode = false }) { if (it.isNotEmpty()) engine.saveMode(it) }
 
     if (tool == Tool.ERASE) {
         val out = engine.scene?.out
@@ -337,6 +339,11 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                         leadingIcon = { Icon(Icons.Rounded.Star, null, tint = Accent, modifier = Modifier.size(16.dp)) },
                     )
                 }
+                DropdownMenuItem(
+                    text = { Text("Salvar ajustes atuais…") },
+                    onClick = { namingMode = true; modesMenu = false },
+                    leadingIcon = { Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp)) },
+                )
                 DropdownMenuItem(text = { Text("Cenários prontos", fontSize = 12.sp, color = Muted) }, onClick = {}, enabled = false)
                 for (p in PRESETS) {
                     DropdownMenuItem(

@@ -70,8 +70,8 @@ A escala diz de que temperatura a que temperatura vão as cores.
 Posição: embaixo, à esquerda ou à direita.
 
 Automática: acompanha a cena. Para procurar coisas.
-Travada: congela os limites e o contraste atuais; a mesma cor passa a significar a mesma temperatura, mesmo que o fundo mude. Para comparar.
-Manual: você escolhe mínimo e máximo (toque no número para digitar).
+Travada: congela os limites e o contraste atuais; a mesma cor passa a significar a mesma temperatura, mesmo que o fundo mude. Para comparar. Ao abrir o app a escala volta para automática.
+Manual: você escolhe mínimo e máximo (toque no número para digitar). Fica salva, e as cores também ficam paradas com o contraste Linear ou Realce de detalhe; o Equalizado continua se ajustando à cena.
 Pelas áreas: usa só o que está dentro das áreas desenhadas.
 Em volta do centro: o alvo no centro, com uma folga acima e abaixo.
 
@@ -129,7 +129,7 @@ Limites: precisa de luz; como as lentes ficam em lugares diferentes, o encaixe v
     Topic("As abas", "Aba Mais", """
 Cenários prontos: Geral, Elétrica, Casa e umidade, Procurar aparelhos, Eletrônica e Pessoas e animais. Cada um ajusta tudo da situação de uma vez: a imagem inteira (paleta, contraste, escala, pontos quentes...), o material (emissividade), a distância e os alarmes (ligados só quando o cenário pede, então um alarme de outro cenário não sobra). Não mexem na temperatura refletida, umidade, correção com termômetro, unidade, fusão, miras nem resolução. Ao aplicar, o app lista o que mudou, e "Desfazer cenário" volta ao que estava antes. Não confunda com "Escalas prontas" (só os limites da escala, na aba Escala) nem com o Material (só a emissividade, em Ajustes): esses mudam uma coisa só.
 
-Meus cenários: "+ Salvar atual" guarda a sua combinação de imagem, escala, material e alarmes com um nome. Toque para aplicar; o ✕ apaga.
+Meus cenários: "+ Salvar atual" (ou Modos e Tempo > Salvar ajustes atuais…) guarda a sua combinação de paleta, imagem, escala, material e alarmes com um nome. Toque para aplicar; o ✕ na aba Mais apaga. Uma escala travada é salva como manual, com os limites do momento.
 
 Fluxo de ar (Modos e Tempo): veja o tópico em "Usos".
 Imagem no tempo: Reter máximas ou mínimas guarda o extremo de cada pixel; Diferença mostra o que mudou desde a referência. Mantenha a câmera parada. "Recomeçar" toma uma nova referência.

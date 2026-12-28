@@ -257,6 +257,47 @@ class ImageTest {
         }
     }
 
+    private fun sensor(bg: Int) = ByteArray(FRAME_BYTES).also { bytes ->
+        for (i in 0 until PIXELS) {
+            val v = when (i) { 0 -> 2000; 1 -> 4000; in 2..20000 -> bg + 300; else -> bg }
+            bytes[2 * i] = v.toByte()
+            bytes[2 * i + 1] = (v shr 8).toByte()
+        }
+    }
+
+    @Test fun manualDetailScaleKeepsTheSameColors() {
+        val manual = ImageOptions(temporal = 0, spatial = false, destripe = false, superRes = SuperRes.OFF,
+            scaleMode = ScaleMode.MANUAL, contrast = Contrast.DETAIL)
+        val pipeline = Pipeline()
+        fun run(bg: Int) = pipeline.process(sensor(bg), manual, Environment(), emptyList())
+        assertTrue(run(2200).legend.contentEquals(run(3300).legend))
+    }
+
+    @Test fun lockSurvivesABadFrameAndAReconnection() {
+        val photo = frame()
+        val pipeline = Pipeline().apply { radiometry = Radiometry(Calibration(photo.calibration)) }
+        val env = Environment(ambientC = 30.06, emissivity = 0.91)
+        var now2 = env
+        fun run(bytes: ByteArray, o: ImageOptions) = pipeline.process(bytes, o, now2, emptyList())
+        val locked = ImageOptions(scaleMode = ScaleMode.LOCKED, temporal = 0)
+        val first = run(photo.frame, ImageOptions(temporal = 0))
+        fun same(label: String) {
+            val now = run(photo.frame, locked)
+            assertEquals(label, first.scaleLo, now.scaleLo, 0.001f)
+            assertEquals(label, first.scaleHi, now.scaleHi, 0.001f)
+            assertTrue(label, first.legend.contentEquals(now.legend))
+        }
+        same("trava")
+        // daqui em diante a cena lê 15 °C a mais: uma trava refeita teria outros limites
+        now2 = env.copy(offsetC = 15.0)
+        // quadro com a faixa de medição inválida (palavra 5 das informações)
+        val bad = photo.frame.copyOf().also { it[PIXELS * 2 + 10] = 9 }
+        assertTrue(!run(bad, locked).celsius)
+        same("depois de um quadro inválido")
+        pipeline.reset(keepLock = true)
+        same("depois de reconectar")
+    }
+
     @Test fun lockedAndManualScalesStayPut() {
         val photo = frame()
         val pipeline = Pipeline().apply { radiometry = Radiometry(Calibration(photo.calibration)) }

@@ -190,7 +190,10 @@ class Engine(private val context: Context) {
         cameraSerial = serial
         val calibration = library.calibrationFor(serial)
         calibrationSerial = calibration?.serial
-        tasks.add { pipeline.reset(); pipeline.radiometry = calibration?.let { Radiometry(it) } }
+        val owner = serial ?: "camera"
+        val sameCamera = owner == lockOwner
+        lockOwner = owner
+        tasks.add { pipeline.reset(keepLock = sameCamera); pipeline.radiometry = calibration?.let { Radiometry(it) } }
         cameraCalibration = null; calibrationFailed = false; calibrationAsked = false
         var opened: Camera? = null
         val c = Camera(d, connection, settings.autoCalibration) { result -> main.post { opened?.let { calibrationResult(it, result) } } }
@@ -243,11 +246,14 @@ class Engine(private val context: Context) {
         }
     }
 
+    /** Câmera dona da trava de escala atual. */
+    private var lockOwner: String? = null
+
     private fun demo() {
         val frame = library.demoFrame() ?: run { status = "Plugue a câmera"; return }
         val calibration = library.defaultCalibration()
         calibrationSerial = calibration?.serial
-        tasks.add { pipeline.reset(); pipeline.radiometry = calibration?.let { Radiometry(it) } }
+        tasks.add { pipeline.reset(keepLock = true); pipeline.radiometry = calibration?.let { Radiometry(it) } }
         source = Source.DEMO
         status = "Demonstração com um quadro gravado"
         still = frame
@@ -304,7 +310,12 @@ class Engine(private val context: Context) {
         poke()
     }
 
-    fun saveMode(name: String) { modes = modes.filter { it.name != name } + UserMode(name, settings); modeStore.save(modes) }
+    fun saveMode(name: String) {
+        val out = scene?.out?.takeIf { it.celsius && !it.difference }
+        modes = modes.filter { it.name != name } + UserMode(name, settingsToSave(settings, out?.scaleLo, out?.scaleHi))
+        modeStore.save(modes)
+        message = "Cenário $name salvo."
+    }
     fun deleteMode(m: UserMode) { modes = modes - m; modeStore.save(modes) }
     fun useMode(m: UserMode) = applyScenario("Cenário ${m.name}") { applyMode(it, m.settings) }
 

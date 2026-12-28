@@ -210,10 +210,21 @@ fun settingsFromJson(o: JSONObject): Settings {
 
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("thermocam", Context.MODE_PRIVATE)
-    fun load(): Settings = runCatching { settingsFromJson(JSONObject(prefs.getString("settings", "{}")!!)) }.getOrElse { Settings() }
+    fun load(): Settings = runCatching { atLaunch(settingsFromJson(JSONObject(prefs.getString("settings", "{}")!!))) }.getOrElse { Settings() }
     fun loadShapes(): List<Shape> = runCatching { shapesFromJson(JSONArray(prefs.getString("shapes", "[]"))) }.getOrElse { emptyList() }
     fun save(s: Settings, shapes: List<Shape>) =
         prefs.edit().putString("settings", s.toJson().toString()).putString("shapes", shapesToJson(shapes).toString()).apply()
+}
+
+/** Ao abrir o app a escala vem automática: os limites travados só valem na sessão em que foram travados. */
+fun atLaunch(s: Settings) =
+    if (s.image.scaleMode == ScaleMode.LOCKED) s.copy(image = s.image.copy(scaleMode = ScaleMode.AUTO)) else s
+
+/** Um cenário não guarda a trava, então ela vira escala manual com os limites [lo] e [hi] da tela. */
+fun settingsToSave(s: Settings, lo: Float?, hi: Float?) = when {
+    s.image.scaleMode != ScaleMode.LOCKED -> s
+    lo == null || hi == null -> atLaunch(s)
+    else -> s.copy(image = s.image.copy(scaleMode = ScaleMode.MANUAL, manualLo = lo, manualHi = hi))
 }
 
 /** "Meus modos": combinações salvas pela pessoa. Ficam fora dos ajustes, então restaurar o padrão não apaga. */

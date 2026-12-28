@@ -59,6 +59,19 @@ class ExtrasTest {
         assertNull(ratePerMinute(t.copyOf(5), FloatArray(5)))
     }
 
+    @Test fun appOpensInAutoAndSavedScenarioKeepsTheLockedLimits() {
+        val locked = Settings(image = ImageOptions(palette = 7, contrast = Contrast.LINEAR, scaleMode = ScaleMode.LOCKED))
+        assertEquals(ScaleMode.AUTO, atLaunch(locked).image.scaleMode)
+        assertEquals(ScaleMode.AUTO, atLaunch(Settings()).image.scaleMode)
+        val manual = Settings(image = ImageOptions(scaleMode = ScaleMode.MANUAL))
+        assertEquals(manual, atLaunch(manual))
+
+        val saved = settingsFromJson(JSONObject(settingsToSave(locked, 18f, 42f).toJson().toString()))
+        val applied = applyMode(Settings(), saved)
+        assertEquals(locked.image.copy(scaleMode = ScaleMode.MANUAL, manualLo = 18f, manualHi = 42f), applied.image)
+        assertEquals(ScaleMode.AUTO, settingsToSave(locked, null, null).image.scaleMode)
+    }
+
     @Test fun settingsSurviveRestart() {
         val s = Settings(
             image = ImageOptions(palette = 12, aroundSpan = 7f, bands = 10, scaleMode = ScaleMode.AROUND),
