@@ -29,9 +29,9 @@ class ScenarioTest {
         val back = scenario("Geral").apply(people)
         assertEquals(ScaleMode.AUTO, back.image.scaleMode); assertEquals(0.95, back.env.emissivity, 0.0)
         // o que é da pessoa fica
-        val mine = Settings(image = ImageOptions(factor = 4, markTolerance = 1.2f), env = Environment(reflectedC = 31.0, gain = 1.02))
+        val mine = Settings(image = ImageOptions(factor = 4), env = Environment(reflectedC = 31.0, gain = 1.02))
         val kept = scenario("Elétrica").apply(mine)
-        assertEquals(4, kept.image.factor); assertEquals(1.2f, kept.image.markTolerance, 0f)
+        assertEquals(4, kept.image.factor)
         assertEquals(31.0, kept.env.reflectedC, 0.0); assertEquals(1.02, kept.env.gain, 0.0)
     }
 

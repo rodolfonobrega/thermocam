@@ -598,10 +598,6 @@ fun ScaleEditor(engine: Engine, what: ScaleEdit, close: () -> Unit) {
                         Spacer(Modifier.weight(1f))
                         TextButton(close) { Text("Pronto") }
                     }
-                    if (i.scaleMode != ScaleMode.AUTO) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(i.extremesInScale, { engine.edit { it.copy(extremesInScale = true) } }, { Text("Miras só na escala") })
-                        FilterChip(!i.extremesInScale, { engine.edit { it.copy(extremesInScale = false) } }, { Text("Miras na imagem toda") })
-                    }
                 }
             }
         }

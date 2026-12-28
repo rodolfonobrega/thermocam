@@ -68,7 +68,7 @@ fun ImageOptions.imageTabDefaults(): ImageOptions {
 fun ImageOptions.scaleTabDefaults(): ImageOptions {
     val d = ImageOptions()
     return copy(scaleMode = d.scaleMode, manualLo = d.manualLo, manualHi = d.manualHi, aroundSpan = d.aroundSpan,
-        minSpan = d.minSpan, clipPercent = d.clipPercent, extremesInScale = d.extremesInScale)
+        minSpan = d.minSpan, clipPercent = d.clipPercent)
 }
 
 fun ImageOptions.rangeTabDefaults(): ImageOptions {
@@ -142,7 +142,7 @@ fun Settings.toJson(): JSONObject {
             .put("manualLo", i.manualLo.toDouble()).put("manualHi", i.manualHi.toDouble()).put("minSpan", i.minSpan.toDouble())
             .put("clipPercent", i.clipPercent.toDouble()).put("isoMode", i.isoMode.name).put("isoStyle", i.isoStyle.name)
             .put("isoLo", i.isoLo.toDouble()).put("isoHi", i.isoHi.toDouble()).put("isoColor", i.isoColor)
-            .put("isolate", i.isolateAreas).put("around", i.aroundSpan.toDouble()).put("bands", i.bands).put("hotSpots", i.hotSpots).put("hotSpotDelta", i.hotSpotDelta.toDouble()).put("inScale", i.extremesInScale).put("markTol", i.markTolerance.toDouble()).put("flowSpan", i.flowSpan.toDouble()))
+            .put("isolate", i.isolateAreas).put("around", i.aroundSpan.toDouble()).put("bands", i.bands).put("hotSpots", i.hotSpots).put("hotSpotDelta", i.hotSpotDelta.toDouble()).put("flowSpan", i.flowSpan.toDouble()))
         .put("env", env.toJson())
         .put("unit", unit.name).put("rotation", rotation).put("mirror", mirror).put("smooth", smooth)
         .put("showHot", showHot).put("showCold", showCold).put("showCenter", showCenter)
@@ -177,7 +177,7 @@ fun settingsFromJson(o: JSONObject): Settings {
             minSpan = i.f("minSpan", di.minSpan), clipPercent = i.f("clipPercent", i.f("clip", di.clipPercent).takeUnless { it == 0.5f } ?: di.clipPercent), isoMode = i.pick("isoMode", di.isoMode),
             isoStyle = i.pick("isoStyle", di.isoStyle), isoLo = i.f("isoLo", di.isoLo), isoHi = i.f("isoHi", di.isoHi),
             isoColor = i.optInt("isoColor", di.isoColor), isolateAreas = i.optBoolean("isolate"), aroundSpan = i.f("around", di.aroundSpan), bands = i.optInt("bands", di.bands),
-            hotSpots = i.optBoolean("hotSpots"), hotSpotDelta = i.f("hotSpotDelta", di.hotSpotDelta), extremesInScale = i.optBoolean("inScale", di.extremesInScale), markTolerance = i.f("markTol", di.markTolerance), flowSpan = i.f("flowSpan", di.flowSpan),
+            hotSpots = i.optBoolean("hotSpots"), hotSpotDelta = i.f("hotSpotDelta", di.hotSpotDelta), flowSpan = i.f("flowSpan", di.flowSpan),
         ),
         env = environmentFromJson(o.optJSONObject("env")),
         unit = o.pick("unit", d.unit), rotation = o.optInt("rotation", d.rotation), mirror = o.optBoolean("mirror"),
@@ -210,15 +210,10 @@ fun settingsFromJson(o: JSONObject): Settings {
 
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("thermocam", Context.MODE_PRIVATE)
-    fun load(): Settings = runCatching {
-        val saved = settingsFromJson(JSONObject(prefs.getString("settings", "{}")!!))
-        // Versões antigas gravavam a restrição por padrão. Migra só os ajustes ativos.
-        if (prefs.getBoolean("explicitScaleScope", false)) saved
-        else saved.copy(image = saved.image.copy(extremesInScale = false))
-    }.getOrElse { Settings() }
+    fun load(): Settings = runCatching { settingsFromJson(JSONObject(prefs.getString("settings", "{}")!!)) }.getOrElse { Settings() }
     fun loadShapes(): List<Shape> = runCatching { shapesFromJson(JSONArray(prefs.getString("shapes", "[]"))) }.getOrElse { emptyList() }
     fun save(s: Settings, shapes: List<Shape>) =
-        prefs.edit().putBoolean("explicitScaleScope", true).putString("settings", s.toJson().toString()).putString("shapes", shapesToJson(shapes).toString()).apply()
+        prefs.edit().putString("settings", s.toJson().toString()).putString("shapes", shapesToJson(shapes).toString()).apply()
 }
 
 /** "Meus modos": combinações salvas pela pessoa. Ficam fora dos ajustes, então restaurar o padrão não apaga. */

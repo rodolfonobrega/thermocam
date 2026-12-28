@@ -61,7 +61,7 @@ class ExtrasTest {
 
     @Test fun settingsSurviveRestart() {
         val s = Settings(
-            image = ImageOptions(palette = 12, aroundSpan = 7f, bands = 10, scaleMode = ScaleMode.AROUND, extremesInScale = false),
+            image = ImageOptions(palette = 12, aroundSpan = 7f, bands = 10, scaleMode = ScaleMode.AROUND),
             rawFps = 25, recordHigh = false, recordLow = true, recordStep = 2.5f,
             env = Environment(emissivity = 0.5, ambientC = 18.0, gain = 1.02, offsetC = 0.5),
             unit = TempUnit.RANKINE, rotation = 3, mirror = true, smooth = false, showHot = false, showCold = false, showCenter = false,
@@ -73,6 +73,8 @@ class ExtrasTest {
         )
         assertEquals(s, settingsFromJson(JSONObject(s.toJson().toString())))
         assertEquals(Settings(), settingsFromJson(JSONObject()))
+        // ajustes de versões anteriores, com chaves que não existem mais, continuam carregando
+        assertEquals(Settings(), settingsFromJson(JSONObject("""{"image":{"inScale":true,"markTol":1.2}}""")))
         val shapes = listOf(Shape(1, ShapeKind.POINT, listOf(Pt(1f, 2f)), "Disjuntor 3", above = 60f), Shape(2, ShapeKind.RECT, listOf(Pt(0f, 0f), Pt(3f, 3f)), below = 5f))
         assertEquals(shapes, shapesFromJson(org.json.JSONArray(shapesToJson(shapes).toString())))
     }

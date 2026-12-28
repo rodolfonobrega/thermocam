@@ -289,7 +289,7 @@ private fun Readouts(engine: Engine) {
     val s = engine.settings
     val unit = s.unit
     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        @Composable fun card(label: String, icon: ImageVector, v: Float?, color: Color, active: Boolean, onToggle: () -> Unit) {
+        @Composable fun card(label: String, icon: ImageVector, v: Float, color: Color, active: Boolean, onToggle: () -> Unit) {
             Row(
                 Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Panel)
                     .border(1.dp, if (active) color.copy(alpha = 0.45f) else Hairline, RoundedCornerShape(12.dp))
@@ -299,17 +299,17 @@ private fun Readouts(engine: Engine) {
             ) {
                 Icon(icon, label, tint = if (active) color else Muted, modifier = Modifier.size(13.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(v?.let { out.measureText(it, unit) } ?: "—",
+                Text(out.measureText(v, unit),
                     fontSize = 15.sp, fontWeight = FontWeight.SemiBold, style = tnumStyle(), maxLines = 1)
             }
         }
-        card("Máxima", Icons.Rounded.ArrowUpward, out.shownMax?.value, Hot, s.showHot) {
+        card("Máxima", Icons.Rounded.ArrowUpward, out.shownMax.value, Hot, s.showHot) {
             engine.update(s.copy(showHot = !s.showHot))
         }
         card("Centro", Icons.Rounded.MyLocation, out.values.v[96 * 256 + 128], Color.White, s.showCenter) {
             engine.update(s.copy(showCenter = !s.showCenter))
         }
-        card("Mínima", Icons.Rounded.ArrowDownward, out.shownMin?.value, Cold, s.showCold) {
+        card("Mínima", Icons.Rounded.ArrowDownward, out.shownMin.value, Cold, s.showCold) {
             engine.update(s.copy(showCold = !s.showCold))
         }
     }
@@ -350,7 +350,7 @@ private fun SideLegend(engine: Engine) {
     var editing by remember { mutableStateOf<ScaleEdit?>(null) }
     editing?.let { ScaleEditor(engine, it) { editing = null } }
     Column(Modifier.width(56.dp).fillMaxHeight().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(out.measureText(out.scaleHi, unit), fontSize = 11.sp, style = tnumStyle(), maxLines = 1,
+        Text(out.limitLabel(true, out.measureText(out.scaleHi, unit)), fontSize = 11.sp, style = tnumStyle(), maxLines = 1,
             modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.HIGH }.padding(horizontal = 4.dp, vertical = 3.dp))
         Canvas(Modifier.weight(1f).width(52.dp).padding(horizontal = 6.dp, vertical = 4.dp)
             .scaleGestures(engine, true, { dragging = it }) { editing = ScaleEdit.BOTH }) {
@@ -373,7 +373,7 @@ private fun SideLegend(engine: Engine) {
                 drawRect(Color.White, Offset(0f, a), Size(size.width, b - a), style = Stroke(2.dp.toPx()))
             }
         }
-        Text(out.measureText(out.scaleLo, unit), fontSize = 11.sp, style = tnumStyle(), maxLines = 1,
+        Text(out.limitLabel(false, out.measureText(out.scaleLo, unit)), fontSize = 11.sp, style = tnumStyle(), maxLines = 1,
             modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.LOW }.padding(horizontal = 4.dp, vertical = 3.dp))
         val mode = engine.settings.image.scaleMode
         val locked = mode != ScaleMode.AUTO
@@ -417,7 +417,7 @@ private fun Legend(engine: Engine) {
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(out.measureText(out.scaleLo, unit), fontSize = 11.sp, style = tnumStyle(),
+            Text(out.limitLabel(false, out.measureText(out.scaleLo, unit)), fontSize = 11.sp, style = tnumStyle(),
                 modifier = Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.LOW }.padding(vertical = 1.dp))
             val mode = engine.settings.image.scaleMode
             val locked = mode != ScaleMode.AUTO
@@ -434,7 +434,7 @@ private fun Legend(engine: Engine) {
                     fontSize = 10.sp, color = if (dragging != null) Color.White else if (locked) Accent else Muted,
                 )
             }
-            Text(out.measureText(out.scaleHi, unit), fontSize = 11.sp, style = tnumStyle(), textAlign = TextAlign.End,
+            Text(out.limitLabel(true, out.measureText(out.scaleHi, unit)), fontSize = 11.sp, style = tnumStyle(), textAlign = TextAlign.End,
                 modifier = Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.HIGH }.padding(vertical = 1.dp))
         }
     }

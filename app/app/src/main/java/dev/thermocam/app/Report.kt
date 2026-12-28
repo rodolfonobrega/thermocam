@@ -58,7 +58,6 @@ fun writeReport(out: OutputStream, scene: Scene, picture: Bitmap, env: Environme
         line("${s.title}${if (s.name.isNotBlank()) " (${s.label})" else ""}: $values" + if (limits.isEmpty()) "" else " · " + limits.joinToString(", "))
     }
     if (data.shapes.size >= 2) line("Diferença ${data.shapes[0].first.title} − ${data.shapes[1].first.title}: ${v(representative(data.shapes[0]) - representative(data.shapes[1]), true)}")
-    if (data.limited) line("Na figura, as miras marcam a máxima e a mínima dentro da escala, não as da imagem inteira.", 9f, gray = true)
     y += 8
     line("Ajustes usados", 12f, true)
     line("Emissividade %.2f · distância %.1f m · temperatura refletida %.0f °C · ar %s · umidade %d%% · correção × %.4f %+.2f °C".format(

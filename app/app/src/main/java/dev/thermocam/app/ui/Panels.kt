@@ -126,10 +126,6 @@ fun ScalePanel(engine: Engine) {
     })
     if (i.scaleMode == ScaleMode.AROUND) Knob("Folga acima e abaixo", i.aroundSpan, 0.5f..30f, "± " + formatValue(i.aroundSpan, true, true, s.unit).removePrefix("+"),
         "Menor mostra diferenças sutis; maior abrange mais temperaturas.") { v -> engine.edit { it.copy(aroundSpan = v) } }
-    if (i.scaleMode == ScaleMode.LOCKED || i.scaleMode == ScaleMode.MANUAL || i.scaleMode == ScaleMode.AROUND) {
-        Explained("Máxima e mínima mostradas", "Dentro da escala: as miras e os cartões ignoram o que passa dos limites. Alarmes, gráfico e capturas continuam olhando a imagem inteira.") {}
-        Chips(listOf(true, false), i.extremesInScale, { if (it) "Só dentro da escala" else "Da imagem inteira" }) { v -> engine.edit { it.copy(extremesInScale = v) } }
-    }
     Title("Escalas prontas")
     Hint("Só definem o mínimo e o máximo da escala de cores (escala Manual). Não mudam material, paleta nem alarmes. Para mudar tudo de uma vez, veja Cenários na aba Mais.")
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -343,13 +339,13 @@ internal class Preset(val name: String, val what: String, val apply: (Settings) 
  * Um cenário define TUDO o que é próprio da situação: imagem inteira (paleta, contraste, escala, pontos quentes...),
  * material (emissividade), distância e os dois alarmes (ligados só se o cenário pedir). Assim nada de um cenário
  * anterior sobra no seguinte. Ficam fora o que é do ambiente ou da pessoa: temperatura refletida, umidade,
- * correção com termômetro, unidade, fusão, miras, alinhamento, resolução e a estabilidade das marcas.
+ * correção com termômetro, unidade, fusão, miras, alinhamento e resolução.
  */
 private fun scenario(
     what: ImageOptions, emissivity: Double, distance: Double, alarmHigh: Float? = null, alarmLow: Float? = null,
 ): (Settings) -> Settings = { s ->
     s.copy(
-        image = what.copy(factor = s.image.factor, markTolerance = s.image.markTolerance, extremesInScale = s.image.extremesInScale),
+        image = what.copy(factor = s.image.factor),
         env = s.env.copy(emissivity = emissivity, distanceM = distance),
         alarmHigh = alarmHigh != null, alarmHighC = alarmHigh ?: s.alarmHighC,
         alarmLow = alarmLow != null, alarmLowC = alarmLow ?: s.alarmLowC,

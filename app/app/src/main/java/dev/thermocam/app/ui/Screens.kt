@@ -126,10 +126,6 @@ fun SettingsPage(engine: Engine, openCalibration: () -> Unit, onBack: () -> Unit
             Chips(ScalePosition.entries, s.scalePosition, { it.label }) { engine.update(s.copy(scalePosition = it)) }
             Toggle("Marcar o ponto mais quente", s.showHot) { engine.update(s.copy(showHot = it)) }
             Toggle("Marcar o ponto mais frio", s.showCold) { engine.update(s.copy(showCold = it)) }
-            Knob("Estabilidade das marcas", s.image.markTolerance, 0f..2f, if (s.image.markTolerance == 0f) "desligada" else "%.1f °C".format(s.image.markTolerance),
-                "Com as miras só na escala fixa, o mais quente e o mais frio só mudam de lugar se outro ponto for pelo menos isso melhor. Maior = marca mais parada; 0 = acompanha qualquer ruído. O normal é 0,4.") { v ->
-                engine.edit { it.copy(markTolerance = Math.round(v * 10) / 10f) }
-            }
             Toggle("Marcar o centro", s.showCenter) { engine.update(s.copy(showCenter = it)) }
             Toggle("Foto pelo botão de volume", s.volumeShutter, "Na tela principal, qualquer botão de volume tira a foto.") { engine.update(s.copy(volumeShutter = it)) }
             Toggle("Copiar fotos para a galeria", s.saveToGallery, "A biblioteca do app sempre guarda os dados brutos, para reanalisar depois.") { engine.update(s.copy(saveToGallery = it)) }

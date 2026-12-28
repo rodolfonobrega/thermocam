@@ -4,10 +4,19 @@ App Android próprio para a câmera térmica USB (UVC, 14260:258), no lugar do T
 Sem bibliotecas do fabricante e sem permissão de internet. A única gravação na câmera é a da calibração
 automática, e só depois que você tocar no atalho dela.
 
-- `ThermoCam-1.0.apk` — versão atual (versões e backups anteriores apagados em 2026-12-05, a pedido; o histórico do código agora fica no git local, a partir da tag `v0.6`)
+- Versão atual: 1.1.2. O APK está nas [releases do GitHub](https://github.com/rodolfonobrega/thermocam/releases); o histórico do código fica no git.
 - `app/` — código (Kotlin + Jetpack Compose)
 - `analysis/` — engenharia reversa e validação da temperatura (`temperatura.md`)
 - `app-teste/` — app de diagnóstico do início do projeto; desinstalado do celular (arquivos dele em `analysis/teste-app-dados-final/`)
+
+## Como usar
+O guia completo fica dentro do app, no botão **?** do alto. O essencial:
+
+- Plugue a câmera e aceite as permissões. A mira vermelha é o ponto mais quente, a azul o mais frio, a branca o centro. Elas sempre mostram as temperaturas reais da imagem.
+- A escala muda só as cores. **▲** ou **▼** na barra avisam que há temperatura acima ou abaixo dela.
+- **Escala automática** inclui até pontos isolados. **Travada** congela os limites e o contraste, para comparar cenas.
+- Para ignorar um objeto quente ou frio, use **Analisar só na área** e desenhe a região.
+- **Fluxo de ar** (Modos e Tempo): câmera fixa diante de um pano úmido, ventilador desligado durante os 3 s de referência, ligue quando aparecer o aviso. Mostra o resfriamento da superfície; não mede a velocidade nem a direção do vento.
 
 ## Compilar e instalar
     cd app
@@ -24,8 +33,24 @@ A versão "release" é assinada com a chave de depuração deste PC (uso pessoal
 - Fazer um panorama real (mover devagar numa cena com contornos) e dizer se as emendas incomodam.
 - Tirar uma foto com "Guardar também a foto comum" ligado, segurando o celular, e conferir em ⋮ > Ver foto comum.
 - Avaliar o gosto: paletas, realce, nitidez e super resolução em cenas reais.
+- Validar com a câmera física: Fluxo de Ar, escala automática com ponto quente pequeno, trava de escala com o fundo mudando e as setas ▲/▼.
 
 - A importação de fotos do app antigo foi retirada; o app traz só a calibração da câmera EA6311888.
+
+## Novo na 1.1.2
+- Saiu a opção "só dentro da escala" / "na imagem toda": miras e cartões mostram sempre a máxima e a mínima reais (ou as da área, na análise por área).
+- ▲ e ▼ na barra de escala avisam quando há temperatura fora dela, também nas fotos e vídeos exportados.
+- Saiu o ajuste "Estabilidade das marcas", que só valia na opção removida.
+
+## Novo na 1.1.1
+- A escala automática inclui os picos isolados (Ignorar extremos em 0% por padrão).
+- A escala travada conserva também a curva de contraste.
+
+## Novo na 1.1.0
+- Modo Fluxo de Ar: queda atual, maior resfriamento acumulado e taxa por segundo.
+
+## Novo na 1.0.1
+- A busca de máxima e mínima passou a usar a imagem inteira por padrão.
 
 ## Novo na 0.4
 Calibração com imagem na tela; condensação e mofo; foto pelo botão de volume; nomes e anotações; relatório PDF; antes e depois; alarme por marcação e por diferença, com foto/vídeo automático; som que acompanha a temperatura; descobrir emissividade; foto comum junto; aquecimento em °C/min; "Meus modos"; vídeo radiométrico (`.tcv`); panorama.
@@ -36,7 +61,7 @@ Ficaram de fora de propósito os que exigem comandos do fabricante (faixa alta, 
 - Não conferido em uso real: panorama movendo a câmera, orientação da foto comum e "Ver foto comum" (com a câmera frontal a foto saiu com conteúdo, conferido só por estatística; a traseira saiu preta com o celular sobre a mesa), emissividade com fita de verdade, vídeo disparado por alarme, ponto 2 da calibração.
 
 ## Novo na 0.5
-- Com escala travada, manual ou em volta do centro: máxima/mínima mostradas só dentro da escala (padrão) ou da imagem inteira (aba Escala). Alarmes, gráfico e recordes continuam na imagem inteira.
+- (Removido na 1.1.2) Opção de mostrar máxima/mínima só dentro de uma escala fixa.
 - Captura de recordes (aba Mais): foto de partida e a cada máxima/mínima nova pela variação mínima.
 - Foto única quando a faixa da aba Faixa aparecer.
 - Vídeo radiométrico: botões que levam ao instante mais quente e ao mais frio.

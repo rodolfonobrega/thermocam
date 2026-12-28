@@ -43,10 +43,6 @@ data class ImageOptions(
     val flowSpan: Float = 2f,
     val hotSpots: Boolean = false,
     val hotSpotDelta: Float = 1.5f,
-    /** com escala fixa, máxima e mínima mostradas só consideram o que cabe nela */
-    val extremesInScale: Boolean = false,
-    /** quanto (°C) o ponto mais quente/frio pode ficar atrás do melhor candidato antes de pular; 0 desliga */
-    val markTolerance: Float = 0.4f,
 )
 
 class Output(
@@ -67,13 +63,18 @@ class Output(
     val hotSpots: List<Anomaly>,
     val note: String?,
     val framesUsed: Int,
-    /** máxima e mínima a mostrar: as da imagem inteira ou, se [limited], só as de dentro da escala (null = nada dentro) */
-    val shownMax: Reading? = frameStats.max,
-    val shownMin: Reading? = frameStats.min,
-    val limited: Boolean = false,
+    /** máxima e mínima a mostrar: as da imagem inteira ou, na análise por área, as das áreas */
+    val shownMax: Reading = frameStats.max,
+    val shownMin: Reading = frameStats.min,
+    /** a máxima ou a mínima mostrada passa do limite da escala de cores */
+    val above: Boolean = false,
+    val below: Boolean = false,
     val flowStatus: String? = null,
     val perSecond: Boolean = false,
-)
+) {
+    /** Rótulo de um limite da escala, com ▲ ou ▼ quando há leitura além dele. */
+    fun limitLabel(high: Boolean, text: String) = if (high && above) "▲$text" else if (!high && below) "▼$text" else text
+}
 
 private const val CURVE = 1024
 
@@ -82,7 +83,6 @@ class Pipeline {
     private val multi = MultiFrame()
     private val scaler = Scaler()
     private data class Scale(val lo: Float, val hi: Float, val curve: FloatArray, val contrast: Contrast)
-    private val extremeHold = Measure.Hold()
     private var lastScale: Scale? = null
     private var smoothLo = Float.NaN
     private var smoothHi = Float.NaN
@@ -102,7 +102,7 @@ class Pipeline {
 
     fun reset() {
         lastFrame = null; temporal.reset(); multi.reset(); held = null; reference = null; airflow = Airflow()
-        lastScale = null; smoothLo = Float.NaN; tableKey = null; table = null; lastMeta = null; extremeHold.clear()
+        lastScale = null; smoothLo = Float.NaN; tableKey = null; table = null; lastMeta = null
     }
 
     /** Reinicia o pico/mínimo e toma o próximo quadro como nova referência da diferença. */
@@ -214,17 +214,9 @@ class Pipeline {
         if (flow && celsius) { lo = 0f; hi = o.flowSpan.coerceIn(0.5f, 10f) }
         val span = max(hi - lo, unit)
         val areaFocus = areaMask != null && (o.isolateAreas || o.scaleMode == ScaleMode.AREAS)
-        val limited = !areaFocus && o.extremesInScale && !difference &&
-            (o.scaleMode == ScaleMode.LOCKED || o.scaleMode == ScaleMode.MANUAL || o.scaleMode == ScaleMode.AROUND)
-        val within = when {
-            areaFocus -> {
-                val areas = measured.filter { it.first.isArea }
-                if (areas.isEmpty()) stats.max to stats.min
-                else areas.maxBy { it.second.max.value }.second.max to areas.minBy { it.second.min.value }.second.min
-            }
-            limited -> Measure.within(values, lo, lo + span, extremeHold, o.markTolerance * (if (celsius) 1f else 10f))
-            else -> { extremeHold.clear(); stats.max to stats.min }
-        }
+        val areas = if (areaFocus) measured.filter { it.first.isArea } else emptyList()
+        val shownMax = if (areas.isEmpty()) stats.max else areas.maxBy { it.second.max.value }.second.max
+        val shownMin = if (areas.isEmpty()) stats.min else areas.minBy { it.second.min.value }.second.min
 
         // ---- curva de contraste (valor -> 0..1) ----
         val histogram = IntArray(64)
@@ -339,7 +331,10 @@ class Pipeline {
 
         return Output(
             width, height, pixels, values, celsius, difference, stats, lo, lo + span, legend, histogram,
-            measured, hot, note, if (multiFrame) multi.used + 1 else 1, within.first, within.second, limited,
+            measured, hot, note, if (multiFrame) multi.used + 1 else 1, shownMax, shownMin,
+            shownMax.value > lo + span,
+            // no fluxo de ar o zero é o piso da escala: ruído abaixo dele não é leitura fora da faixa
+            !flow && shownMin.value < lo,
             when {
                 !flow -> null
                 !celsius -> "Fluxo indisponível sem calibração"

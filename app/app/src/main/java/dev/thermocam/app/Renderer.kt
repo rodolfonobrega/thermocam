@@ -155,8 +155,8 @@ class Renderer(private val density: Float) {
             }
         }
 
-        if (s.showHot) out.shownMax?.let { cross(it, 0xffff5252.toInt(), value(it.value)) }
-        if (s.showCold) out.shownMin?.let { cross(it, 0xff40c4ff.toInt(), value(it.value)) }
+        if (s.showHot) out.shownMax.let { cross(it, 0xffff5252.toInt(), value(it.value)) }
+        if (s.showCold) out.shownMin.let { cross(it, 0xff40c4ff.toInt(), value(it.value)) }
         if (s.showCenter) {
             val c = out.values.v[(SENSOR_H / 2) * SENSOR_W + SENSOR_W / 2]
             cross(Reading(SENSOR_W / 2, SENSOR_H / 2, c), Color.WHITE, value(c))
@@ -259,8 +259,8 @@ class Renderer(private val density: Float) {
         canvas.clipRect(0f, 0f, w - barWidth, imageHeight)
         draw(canvas, w - barWidth, imageHeight, scene, quarter, unitScale = u)
         canvas.restore()
-        val lo = formatValue(out.scaleLo, out.celsius, out.difference, s.unit)
-        val hi = formatValue(out.scaleHi, out.celsius, out.difference, s.unit)
+        val lo = out.limitLabel(false, formatValue(out.scaleLo, out.celsius, out.difference, s.unit))
+        val hi = out.limitLabel(true, formatValue(out.scaleHi, out.celsius, out.difference, s.unit))
         text.textSize = 13f * u; text.color = Color.WHITE; text.clearShadowLayer()
         if (side) {
             val center = (if (s.scalePosition == ScalePosition.LEFT) 0f else w - barWidth) + barWidth / 2

@@ -792,10 +792,7 @@ class Engine(private val context: Context) {
         }
     }
 
-    /** quadro do pico que está sendo mostrado: nele as miras olham a imagem inteira */
-    @Volatile private var peakShown = -1
-
-    fun showPeak(i: Int) { pausePlayback(); seek(i); peakShown = i; poke() }
+    fun showPeak(i: Int) { pausePlayback(); seek(i) }
 
     private val plain = ImageOptions(superRes = SuperRes.OFF, contrast = Contrast.LINEAR, spatial = false, sharpen = 0f)
 
@@ -815,7 +812,7 @@ class Engine(private val context: Context) {
         val v = video ?: return
         val at = i.coerceIn(0, v.count - 1)
         val frame = runCatching { v.frame(at) }.getOrNull() ?: run { playing = false; message = "Quadro danificado."; return }
-        peakShown = -1; videoAt = at; still = frame; poke()
+        videoAt = at; still = frame; poke()
     }
 
     fun videoTime(i: Int) = video?.times?.getOrNull(i) ?: 0
@@ -832,7 +829,7 @@ class Engine(private val context: Context) {
     private fun endPlayback() {
         pausePlayback()
         val v = video ?: return
-        scan++; peakShown = -1; main.removeCallbacks(rescan)
+        scan++; main.removeCallbacks(rescan)
         video = null; videoRange = null; videoFrames = 0; videoPeaks = null
         v.close()
     }
@@ -978,7 +975,7 @@ class Engine(private val context: Context) {
         val frame = c.frameFile.readBytes().also { require(it.size == FRAME_BYTES) }
         val env = environmentFromJson(c.info.optJSONObject("env"))
         val base = settings
-        val options = change(base.image.copy(liveMode = LiveMode.NORMAL, isolateAreas = false, extremesInScale = false))
+        val options = change(base.image.copy(liveMode = LiveMode.NORMAL, isolateAreas = false))
         val p = Pipeline().apply { radiometry = library.calibrationFor(c.info.optString("serial").ifEmpty { null })?.let { Radiometry(it) } }
         val marks = shapesFromJson(c.info.optJSONArray("shapes"))
         val out = p.process(frame, options, env, marks, still = true)
@@ -1033,8 +1030,7 @@ class Engine(private val context: Context) {
                 var image = settingsNow.image
                 val range = videoRange
                 if (review && range != null && fixedColors && image.scaleMode == ScaleMode.AUTO)
-                    image = image.copy(scaleMode = ScaleMode.MANUAL, manualLo = range.first, manualHi = range.second, extremesInScale = false)
-                if (review && peakShown >= 0 && peakShown == videoAt) image = image.copy(extremesInScale = false)
+                    image = image.copy(scaleMode = ScaleMode.MANUAL, manualLo = range.first, manualHi = range.second)
                 val out = (if (review) reviewPipeline else pipeline).process(frame, image, env, currentShapes, frozen != null)
                 turn = (turn + 1) % pool.size
                 var bitmap = pool[turn]

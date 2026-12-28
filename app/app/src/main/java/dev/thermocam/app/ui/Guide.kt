@@ -30,11 +30,11 @@ O Android pede a permissão de "câmera" porque a térmica USB é um dispositivo
     Topic("Começo", "A tela principal", """
 No alto: o ponto verde indica ao vivo, azul congelado, laranja revendo uma captura. Ao lado ficam Biblioteca, Ajuda (?) e Ajustes.
 
-Cartões MÁXIMA, CENTRO e MÍNIMA: leituras da cena inteira.
+Cartões MÁXIMA, CENTRO e MÍNIMA: leituras da cena inteira. Ao analisar só uma área, máxima e mínima passam a ser as dela.
 
-Na imagem: a mira vermelha é o ponto mais quente, a azul o mais frio, a branca o centro.
+Na imagem: a mira vermelha é o ponto mais quente, a azul o mais frio, a branca o centro. Elas sempre mostram o extremo real, mesmo que esteja fora da escala de cores.
 
-Barra de escala: mostra qual cor é qual temperatura; as barrinhas mostram quanto da cena está em cada temperatura. Toque em "escala automática" (ou "auto") para travar.
+Barra de escala: mostra qual cor é qual temperatura; as barrinhas mostram quanto da cena está em cada temperatura. Toque em "escala automática" (ou "auto") para travar. Um ▲ no limite de cima avisa que há temperatura acima da escala; um ▼ no de baixo, que há temperatura abaixo. Esses pontos aparecem com a cor do fim da barra.
 
 Botões: Congelar (pausa) para a imagem (juntando 4 quadros, com menos ruído); o círculo branco tira a foto; a câmera de vídeo grava (sem som).
 
@@ -70,17 +70,19 @@ A escala diz de que temperatura a que temperatura vão as cores.
 Posição: embaixo, à esquerda ou à direita.
 
 Automática: acompanha a cena. Para procurar coisas.
-Travada: congela os limites atuais; a mesma cor passa a significar a mesma temperatura. Para comparar.
+Travada: congela os limites e o contraste atuais; a mesma cor passa a significar a mesma temperatura, mesmo que o fundo mude. Para comparar.
 Manual: você escolhe mínimo e máximo (toque no número para digitar).
 Pelas áreas: usa só o que está dentro das áreas desenhadas.
 Em volta do centro: o alvo no centro, com uma folga acima e abaixo.
 
 Escalas prontas (aba Escala): um toque aplica só uma escala manual comum (corpo, casa, geladeira, eletrônica, motor...).
 
-Por padrão, as miras procuram na imagem inteira. Com escala travada, manual ou em volta do centro, "Máxima e mínima mostradas" escolhe: só dentro da escala (as miras e os cartões, que passam a dizer "na escala", ignoram o que passa dos limites e, quando algo passa bem do limite, também o contorno borrado em volta) ou da imagem inteira. Um traço (—) significa que nada cabe na escala. Alarmes, gráfico e captura de recordes continuam olhando a imagem inteira.
+A escala muda só as cores. As miras, os cartões, os alarmes, o gráfico e os recordes continuam com as temperaturas reais. Quando a máxima ou a mínima passa da escala, aparece ▲ ou ▼ na barra (no fluxo de ar, só o ▲).
+
+Para ignorar um objeto quente ou frio e medir o resto, use "Analisar só na área" (ou a escala Pelas áreas) e desenhe a região: aí máxima e mínima são as de dentro dela.
 
 Abertura mínima: evita que uma parede uniforme vire ruído colorido (2 a 4 °C).
-Ignorar extremos: em 0% (padrão), até um ponto isolado entra na escala. Aumente para descartar uma porcentagem dos pixels de cada extremo."""),
+Ignorar extremos: em 0% (padrão), até um ponto isolado entra na escala automática, que se abre na hora e fecha aos poucos. Aumente para descartar uma porcentagem dos pixels de cada extremo."""),
     Topic("As abas", "Aba Faixa", """
 Também chamada de isoterma: destaca só as temperaturas que interessam.
 
@@ -129,7 +131,7 @@ Cenários prontos: Geral, Elétrica, Casa e umidade, Procurar aparelhos, Eletrô
 
 Meus cenários: "+ Salvar atual" guarda a sua combinação de imagem, escala, material e alarmes com um nome. Toque para aplicar; o ✕ apaga.
 
-Fluxo de ar (Modos e Tempo): fixe a câmera diante de uma superfície como um pano úmido esticado. Deixe o ventilador desligado durante os 3 segundos de referência e ligue quando avisado. A vista Instantânea mostra a queda atual, Acumulada guarda a maior queda e Dinâmica mostra a taxa de resfriamento por segundo. Ajuste o limite do vermelho em Imagem no tempo. O mapa mostra resfriamento da superfície, que também pode ocorrer por evaporação sem vento. Não mede velocidade nem direção do ar. Se mover a câmera, recomece.
+Fluxo de ar (Modos e Tempo): veja o tópico em "Usos".
 Imagem no tempo: Reter máximas ou mínimas guarda o extremo de cada pixel; Diferença mostra o que mudou desde a referência. Mantenha a câmera parada. "Recomeçar" toma uma nova referência.
 
 Orientação: gira ou espelha, conforme o lado em que você encaixa a câmera.
@@ -192,6 +194,18 @@ O alvo precisa cobrir pelo menos 3×3 pixels do sensor: chegue perto. Meça de f
 
 Metal polido e espelho quase só refletem: o que aparece é o calor de outras coisas, inclusive o seu. Vidro e telas emitem bem, mas refletem um pouco, e a térmica não vê através deles. Sol direto cria falsos pontos quentes. Parede úmida aparece mais fria por causa da evaporação."""),
 
+    Topic("Usos", "Fluxo de ar", """
+Mostra onde uma superfície está esfriando, por exemplo com um ventilador.
+
+1. Estique um pano úmido (ou outra superfície) e fixe a câmera diante dele.
+2. Com o ventilador desligado, abra Modos e Tempo > Fluxo de ar.
+3. Espere os 3 segundos de referência e ligue o ventilador quando aparecer o aviso.
+
+Instantânea mostra a queda atual. Acumulada guarda a maior queda desde o começo. Dinâmica mostra a taxa de resfriamento por segundo.
+
+Ajuste o limite do vermelho na aba Mais > Imagem no tempo. Se mover a câmera, recomece.
+
+O mapa mostra o resfriamento da superfície, que também pode acontecer por evaporação sem vento. Não mede a velocidade nem a direção do ar."""),
     Topic("Usos", "Elétrica", """
 Use o cenário Elétrica. Compare peças iguais sob a mesma carga: um disjuntor 10 °C acima do vizinho merece atenção; 30 °C ou mais é urgente. Não toque em nada energizado e chame um profissional."""),
     Topic("Usos", "Infiltração e isolamento", """
@@ -229,7 +243,7 @@ Na grade da Biblioteca, segure o dedo sobre qualquer imagem para selecionar vár
 
 Foto comum junto: ligue em Mais > Guardar também a foto comum. A câmera do celular fica ligada enquanto a opção estiver ativa."""),
     Topic("Referência", "Atalhos na tela da câmera", """
-Abaixo da imagem ficam os atalhos agrupados sem precisar rolar: Medir (abre Ponto, Área, Elipse, Livre e Linha; toque de novo no ícone ativo para sair), Analisar só na área (mostra máxima, mínima e escala só dentro da área desenhada; se não houver área ainda, já abre o desenho de área), Paleta (troca rápida de cores e inverter cores), Camadas (Fusão com a câmera do celular + Miras de mais quente, mais frio e centro), Modos e Tempo (Normal, Reter máximas/mínimas, Diferença, seus modos salvos e modos prontos), Recordes (captura automática ao vivo), Setas em círculo (calibração automática ao vivo) e Lixeira (ativa o modo de apagar ao tocar numa marcação, ou "Limpar" para apagar todas; se apagar sem querer, toque em Desfazer no aviso).
+Abaixo da imagem ficam os atalhos agrupados sem precisar rolar: Medir (abre Ponto, Área, Elipse, Livre e Linha; toque de novo no ícone ativo para sair), Analisar só na área (mostra máxima, mínima e escala só dentro da área desenhada; se não houver área ainda, já abre o desenho de área), Paleta (troca rápida de cores e inverter cores), Camadas (Fusão com a câmera do celular + Miras de mais quente, mais frio e centro), Modos e Tempo (Normal, Reter máximas/mínimas, Diferença, Fluxo de ar, seus modos salvos e modos prontos), Recordes (captura automática ao vivo), Setas em círculo (calibração automática ao vivo) e Lixeira (ativa o modo de apagar ao tocar numa marcação, ou "Limpar" para apagar todas; se apagar sem querer, toque em Desfazer no aviso).
 
 No canto superior direito da imagem há o botão de expandir para esconder os menus e deixar a imagem maior (com botão de foto flutuante embaixo). Ao terminar de desenhar uma área ou linha, ela já fica selecionada com uma barra rápida (leitura, gráfico do perfil, focar só na área, renomear, alarme e apagar). Ao criar 2 ou mais marcações, a diferença (Δ) aparece no canto da imagem — toque nela para alternar o par comparado. No topo, a pílula ε ajusta a emissividade na hora, e os modos ativos (Faixa, Fusão, Só nas áreas, etc.) aparecem como pílulas com ✕ para desligar em um toque.
 
@@ -253,7 +267,7 @@ Na Biblioteca, toque em Antes e depois e escolha duas fotos. As duas aparecem co
     Topic("Referência", "Vídeo radiométrico", """
 Diferente do vídeo comum (MP4), guarda a temperatura de cada pixel. Grave em Mais > Vídeo radiométrico e escolha quantos quadros por segundo; 8 serve para quase tudo. Para parar, toque no aviso vermelho. Para sozinho em 10 minutos.
 
-Abra pela Biblioteca: toque, arraste a barra, pause em qualquer ponto, marque áreas e troque paleta ou emissividade depois. "Cores fixas no vídeo todo" mantém a mesma escala do começo ao fim (vale quando a escala está em automática). Os botões "Máx" e "Mín" levam direto ao instante mais quente e ao mais frio do vídeo inteiro; as miras mostram onde (nesse instante elas olham a imagem inteira, mesmo com escala fixa). "Exportar planilha" gera máxima, mínima, centro e marcações ao longo do tempo.
+Abra pela Biblioteca: toque, arraste a barra, pause em qualquer ponto, marque áreas e troque paleta ou emissividade depois. "Cores fixas no vídeo todo" mantém a mesma escala do começo ao fim (vale quando a escala está em automática). Os botões "Máx" e "Mín" levam direto ao instante mais quente e ao mais frio do vídeo inteiro; as miras mostram onde. "Exportar planilha" gera máxima, mínima, centro e marcações ao longo do tempo.
 
 O vídeo fica só dentro do app. Desinstalar o app apaga."""),
     Topic("Referência", "Panorama", """

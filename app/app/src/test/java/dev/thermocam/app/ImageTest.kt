@@ -244,66 +244,34 @@ class ImageTest {
         assertEquals(18f, manual.scaleLo, 0.001f); assertEquals(42f, manual.scaleHi, 0.001f)
     }
 
-    @Test fun extremesCanStayInsideAFixedScale() {
+    @Test fun marksShowTheRealExtremesEvenOutsideAFixedScale() {
         val photo = frame()
         val pipeline = Pipeline().apply { radiometry = Radiometry(Calibration(photo.calibration)) }
         val env = Environment(ambientC = 30.06, emissivity = 0.91)
-        fun run(o: ImageOptions) = pipeline.process(photo.frame, o, env, emptyList(), still = true)
-        val fixed = ImageOptions(scaleMode = ScaleMode.MANUAL, manualLo = 23f, manualHi = 30f)
+        fun run(o: ImageOptions, shapes: List<Shape> = emptyList()) = pipeline.process(photo.frame, o, env, shapes, still = true)
+
+        val auto = run(ImageOptions())
+        assertTrue(!auto.above && !auto.below)
+        assertEquals("40", auto.limitLabel(true, "40"))
+
+        val fixed = ImageOptions(scaleMode = ScaleMode.MANUAL, manualLo = 23f, manualHi = 30f, aroundSpan = 1f)
         for (mode in listOf(ScaleMode.MANUAL, ScaleMode.LOCKED, ScaleMode.AROUND)) {
-            val full = run(fixed.copy(scaleMode = mode))
-            assertTrue(!full.limited)
-            assertEquals(full.frameStats.max, full.shownMax)
-            assertEquals(full.frameStats.min, full.shownMin)
-            if (mode == ScaleMode.MANUAL) assertTrue(full.shownMax!!.value > full.scaleHi + 1f)
+            val out = run(fixed.copy(scaleMode = mode))
+            assertEquals(out.frameStats.max, out.shownMax)
+            assertEquals(out.frameStats.min, out.shownMin)
+            assertTrue(out.above)
+            assertEquals("▲30", out.limitLabel(true, "30"))
+            assertEquals(out.shownMin.value < out.scaleLo, out.below)
         }
-        val restricted = fixed.copy(extremesInScale = true)
-        val inside = run(restricted)
-        println("dentro de 23..30: máx ${inside.shownMax?.value} mín ${inside.shownMin?.value}; inteira ${inside.frameStats.max.value}")
-        assertTrue(inside.limited)
-        assertTrue(inside.shownMax!!.value in 23f..30f && inside.shownMin!!.value in 23f..30f)
-        assertEquals(36.9f, inside.frameStats.max.value, 0.4f)
-        val whole = run(fixed.copy(extremesInScale = false))
-        assertEquals(whole.frameStats.max.value, whole.shownMax!!.value, 0f)
-        assertTrue(!run(ImageOptions()).limited)
-        assertTrue(run(restricted.copy(manualLo = 80f, manualHi = 90f)).shownMax == null)
-        // o contorno borrado de um objeto acima do limite não vira a máxima
-        val p = Plane(256, 192, FloatArray(PIXELS) { 22f })
-        for (y in 50..80) for (x in 50..80) p.v[y * 256 + x] = 60f
-        for (y in 49..81) for (x in 49..81) if (p.v[y * 256 + x] == 22f) p.v[y * 256 + x] = 34f
-        p.v[150 * 256 + 200] = 31f
-        assertEquals(31f, Measure.within(p, 20f, 35f).first!!.value, 0f)
-        // objeto que passa só um pouco do limite: a máxima continua nele
-        val q = Plane(256, 192, FloatArray(PIXELS) { 22f })
-        for (y in 50..80) for (x in 50..80) q.v[y * 256 + x] = 33f
-        q.v[65 * 256 + 65] = 35.4f; q.v[65 * 256 + 66] = 34.8f
-        assertEquals(34.8f, Measure.within(q, 20f, 35f).first!!.value, 0f)
-    }
+        val cold = run(fixed.copy(manualLo = 80f, manualHi = 90f))
+        assertTrue(cold.below && !cold.above)
+        assertEquals("▼80", cold.limitLabel(false, "80"))
 
-    @Test fun extremesDoNotJumpWhenTheScaleCutsAContinuousRegion() {
-        // escala fixa começando acima do mínimo real: o mínimo "dentro da escala" fica numa linha de pixels quase iguais
-        val noise = Random(7)
-        fun frame() = Plane(256, 192, FloatArray(PIXELS) { 20f + (it % 256) * 0.08f + noise.nextGaussian().toFloat() * 0.12f })
-        fun places(hold: Measure.Hold?): Int {
-            val seen = HashSet<Pair<Int, Int>>()
-            repeat(40) { Measure.within(frame(), 25f, 45f, hold, 0.4f).second?.let { seen += it.x to it.y } }
-            return seen.size
-        }
-        val without = places(null)
-        val with = places(Measure.Hold())
-        println("posições do mínimo em 40 quadros: sem retenção $without, com $with")
-        assertTrue(without > 10)
-        assertTrue(with <= 3)
-    }
-
-    @Test fun heldExtremeFollowsTheObjectWhenItReallyMoves() {
-        val hold = Measure.Hold()
-        fun frame(x: Int) = Plane(256, 192, FloatArray(PIXELS) { 22f }).also { it.v[100 * 256 + x] = 30f }
-        assertEquals(60, Measure.within(frame(60), 20f, 40f, hold, 0.4f).first!!.x)
-        assertEquals(61, Measure.within(frame(61), 20f, 40f, hold, 0.4f).first!!.x)
-        // um pico claramente maior em outro lugar toma a marca
-        val p = frame(61).also { it.v[50 * 256 + 10] = 33f }
-        assertEquals(10, Measure.within(p, 20f, 40f, hold, 0.4f).first!!.x)
+        // com a análise restrita à área, as marcas e as setas seguem a área
+        val area = Shape(1, ShapeKind.RECT, listOf(Pt(0f, 0f), Pt(20f, 20f)))
+        val focused = run(fixed.copy(isolateAreas = true), listOf(area))
+        assertEquals(focused.shapes[0].second.max.value, focused.shownMax.value, 0f)
+        assertEquals(focused.shownMax.value > focused.scaleHi, focused.above)
     }
 
     @Test fun recordsNeedToHoldAndBeatTheStep() {
