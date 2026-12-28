@@ -350,7 +350,7 @@ private fun SideLegend(engine: Engine) {
     var editing by remember { mutableStateOf<ScaleEdit?>(null) }
     editing?.let { ScaleEditor(engine, it) { editing = null } }
     Column(Modifier.width(56.dp).fillMaxHeight().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(out.limitLabel(true, out.measureText(out.scaleHi, unit)), fontSize = 11.sp, style = tnumStyle(), maxLines = 1,
+        Text(out.limitLabel(true, out.measureText(out.scaleHi, unit), "\n"), fontSize = 11.sp, style = tnumStyle(), maxLines = 2, textAlign = TextAlign.Center,
             modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.HIGH }.padding(horizontal = 4.dp, vertical = 3.dp))
         Canvas(Modifier.weight(1f).width(52.dp).padding(horizontal = 6.dp, vertical = 4.dp)
             .scaleGestures(engine, true, { dragging = it }) { editing = ScaleEdit.BOTH }) {
@@ -373,7 +373,7 @@ private fun SideLegend(engine: Engine) {
                 drawRect(Color.White, Offset(0f, a), Size(size.width, b - a), style = Stroke(2.dp.toPx()))
             }
         }
-        Text(out.limitLabel(false, out.measureText(out.scaleLo, unit)), fontSize = 11.sp, style = tnumStyle(), maxLines = 1,
+        Text(out.limitLabel(false, out.measureText(out.scaleLo, unit), "\n"), fontSize = 11.sp, style = tnumStyle(), maxLines = 2, textAlign = TextAlign.Center,
             modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.LOW }.padding(horizontal = 4.dp, vertical = 3.dp))
         val mode = engine.settings.image.scaleMode
         val locked = mode != ScaleMode.AUTO

@@ -4,7 +4,7 @@ App Android próprio para a câmera térmica USB (UVC, 14260:258), no lugar do T
 Sem bibliotecas do fabricante e sem permissão de internet. A única gravação na câmera é a da calibração
 automática, e só depois que você tocar no atalho dela.
 
-- Versão atual: 1.1.2. O APK está nas [releases do GitHub](https://github.com/rodolfonobrega/thermocam/releases); o histórico do código fica no git.
+- Versão atual: 1.1.3. O APK está nas [releases do GitHub](https://github.com/rodolfonobrega/thermocam/releases); o histórico do código fica no git.
 - `app/` — código (Kotlin + Jetpack Compose)
 - `analysis/` — engenharia reversa e validação da temperatura (`temperatura.md`)
 - `app-teste/` — app de diagnóstico do início do projeto; desinstalado do celular (arquivos dele em `analysis/teste-app-dados-final/`)
@@ -36,6 +36,9 @@ A versão "release" é assinada com a chave de depuração deste PC (uso pessoal
 - Validar com a câmera física: Fluxo de Ar, escala automática com ponto quente pequeno, trava de escala com o fundo mudando e as setas ▲/▼.
 
 - A importação de fotos do app antigo foi retirada; o app traz só a calibração da câmera EA6311888.
+
+## Novo na 1.1.3
+- As setas ▲/▼ têm uma folga pequena (0,3 °C ou 2% da escala), para o ruído não fazê-las piscar.
 
 ## Novo na 1.1.2
 - Saiu a opção "só dentro da escala" / "na imagem toda": miras e cartões mostram sempre a máxima e a mínima reais (ou as da área, na análise por área).

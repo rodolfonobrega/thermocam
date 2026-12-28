@@ -73,7 +73,8 @@ class Output(
     val perSecond: Boolean = false,
 ) {
     /** Rótulo de um limite da escala, com ▲ ou ▼ quando há leitura além dele. */
-    fun limitLabel(high: Boolean, text: String) = if (high && above) "▲$text" else if (!high && below) "▼$text" else text
+    fun limitLabel(high: Boolean, text: String, separator: String = "") =
+        if (high && above) "▲$separator$text" else if (!high && below) "▼$separator$text" else text
 }
 
 private const val CURVE = 1024
@@ -217,6 +218,8 @@ class Pipeline {
         val areas = if (areaFocus) measured.filter { it.first.isArea } else emptyList()
         val shownMax = if (areas.isEmpty()) stats.max else areas.maxBy { it.second.max.value }.second.max
         val shownMin = if (areas.isEmpty()) stats.min else areas.minBy { it.second.min.value }.second.min
+        // folga das setas: o ruído em cima do limite (escala travada, arredondamento) não conta como fora
+        val slack = max(if (celsius) 0.3f else 3f, span * 0.02f)
 
         // ---- curva de contraste (valor -> 0..1) ----
         val histogram = IntArray(64)
@@ -332,9 +335,9 @@ class Pipeline {
         return Output(
             width, height, pixels, values, celsius, difference, stats, lo, lo + span, legend, histogram,
             measured, hot, note, if (multiFrame) multi.used + 1 else 1, shownMax, shownMin,
-            shownMax.value > lo + span,
+            shownMax.value > lo + span + slack,
             // no fluxo de ar o zero é o piso da escala: ruído abaixo dele não é leitura fora da faixa
-            !flow && shownMin.value < lo,
+            !flow && shownMin.value < lo - slack,
             when {
                 !flow -> null
                 !celsius -> "Fluxo indisponível sem calibração"

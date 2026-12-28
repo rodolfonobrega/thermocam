@@ -229,6 +229,34 @@ class ImageTest {
         }
     }
 
+    @Test fun arrowsIgnoreNoiseAtTheLimits() {
+        fun scene(bg: Int, low: Int, high: Int) = ByteArray(FRAME_BYTES).also { bytes ->
+            for (i in 0 until PIXELS) {
+                val v = when (i) { 0 -> low; 1 -> high; else -> bg }
+                bytes[2 * i] = v.toByte()
+                bytes[2 * i + 1] = (v shr 8).toByte()
+            }
+        }
+        val o = ImageOptions(temporal = 0, spatial = false, destripe = false, superRes = SuperRes.OFF, detail = 0f)
+        val locked = o.copy(scaleMode = ScaleMode.LOCKED)
+        val pipeline = Pipeline()
+        fun run(low: Int, high: Int, options: ImageOptions = o) = pipeline.process(scene(2500, low, high), options, Environment(), emptyList())
+        run(2000, 3800)
+        val noise = run(1999, 3801, locked)
+        assertTrue("ruído na trava", !noise.above && !noise.below)
+        val beyond = run(1500, 4500, locked)
+        assertTrue(beyond.above && beyond.below)
+
+        // automática sem cortar extremos: nunca há nada fora, apesar do arredondamento
+        val random = Random(3)
+        repeat(300) {
+            val low = 100 + random.nextInt(2000)
+            val high = low + 200 + random.nextInt(12000)
+            val out = Pipeline().process(scene(low + 100, low, high), o, Environment(), emptyList())
+            assertTrue("automática $low..$high", !out.above && !out.below)
+        }
+    }
+
     @Test fun lockedAndManualScalesStayPut() {
         val photo = frame()
         val pipeline = Pipeline().apply { radiometry = Radiometry(Calibration(photo.calibration)) }

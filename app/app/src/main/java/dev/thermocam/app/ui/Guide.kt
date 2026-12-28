@@ -34,7 +34,7 @@ Cartões MÁXIMA, CENTRO e MÍNIMA: leituras da cena inteira. Ao analisar só um
 
 Na imagem: a mira vermelha é o ponto mais quente, a azul o mais frio, a branca o centro. Elas sempre mostram o extremo real, mesmo que esteja fora da escala de cores.
 
-Barra de escala: mostra qual cor é qual temperatura; as barrinhas mostram quanto da cena está em cada temperatura. Toque em "escala automática" (ou "auto") para travar. Um ▲ no limite de cima avisa que há temperatura acima da escala; um ▼ no de baixo, que há temperatura abaixo. Esses pontos aparecem com a cor do fim da barra.
+Barra de escala: mostra qual cor é qual temperatura; as barrinhas mostram quanto da cena está em cada temperatura. Toque em "escala automática" (ou "auto") para travar. Um ▲ no limite de cima avisa que há temperatura acima da escala; um ▼ no de baixo, que há temperatura abaixo. Esses pontos aparecem com a cor do fim da barra. Diferenças mínimas, do tamanho do ruído, não acendem a seta.
 
 Botões: Congelar (pausa) para a imagem (juntando 4 quadros, com menos ruído); o círculo branco tira a foto; a câmera de vídeo grava (sem som).
 
