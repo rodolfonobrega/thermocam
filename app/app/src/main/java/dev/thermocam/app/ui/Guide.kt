@@ -30,7 +30,7 @@ O Android pede a permissão de "câmera" porque a térmica USB é um dispositivo
     Topic("Começo", "A tela principal", """
 No alto: o ponto verde indica ao vivo, azul congelado, laranja revendo uma captura. Ao lado ficam Biblioteca, Ajuda (?) e Ajustes.
 
-Máxima, centro e mínima: os valores aparecem nas miras sobre a imagem; ligue ou desligue cada uma no atalho Miras. Com o celular deitado há também três cartões, e tocar num deles faz o mesmo. Ao analisar só uma área, máxima e mínima passam a ser as dela.
+Máxima, centro e mínima: os três valores ficam acima da imagem e nas miras sobre ela; tocar num valor (ou usar o atalho Miras) liga ou desliga a mira dele. Ao analisar só uma área, máxima e mínima passam a ser as dela.
 
 Na imagem: a mira vermelha é o ponto mais quente, a azul o mais frio, a branca o centro. Elas sempre mostram o extremo real, mesmo que esteja fora da escala de cores.
 

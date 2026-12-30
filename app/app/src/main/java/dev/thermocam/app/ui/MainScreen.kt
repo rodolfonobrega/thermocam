@@ -231,6 +231,7 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                     }
                 } else Column(Modifier.fillMaxSize()) {
                     if (!hideMenu) header()
+                    Readouts(engine, compact = true)
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         stage(Modifier.fillMaxSize())
                         if (quickOpen && !hideMenu && tab == null && tool == Tool.MOVE) Box(Modifier.align(Alignment.BottomCenter)) { quickBar() }
@@ -312,7 +313,8 @@ private fun Header(engine: Engine, titled: Boolean, library: () -> Unit, guide: 
 }
 
 @Composable
-private fun Readouts(engine: Engine) {
+/** [compact]: só ícone e valor, numa linha fina, para não tirar altura da imagem em pé. */
+private fun Readouts(engine: Engine, compact: Boolean = false) {
     val scene = engine.scene ?: return
     val out = scene.out
     val s = engine.settings
@@ -325,11 +327,15 @@ private fun Readouts(engine: Engine) {
                     .border(1.dp, if (active) color.copy(alpha = 0.45f) else Outline, RoundedCornerShape(12.dp))
                     .clickable(onClick = onToggle)
                     .semantics { stateDescription = if (active) "ligada" else "desligada" }
-                    .padding(vertical = 5.dp, horizontal = 6.dp),
+                    .then(if (compact) Modifier.heightIn(min = 48.dp) else Modifier)
+                    .padding(vertical = if (compact) 2.dp else 5.dp, horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (compact) {
+                    Icon(icon, label, tint = if (active) color else Muted, modifier = Modifier.padding(end = 4.dp).size(14.dp))
+                    Text(out.measureText(v, unit), fontSize = 14.sp, fontWeight = FontWeight.Bold, style = tnumStyle(), maxLines = 1)
+                } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         Icon(icon, null, tint = if (active) color else Muted, modifier = Modifier.size(12.dp))
                         Text(label, fontSize = 11.sp, color = if (active) Color.White else Muted, maxLines = 1)
