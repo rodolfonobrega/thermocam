@@ -10,7 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -48,7 +47,7 @@ fun Page(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() 
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
                 IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Voltar") }
-                Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
             HorizontalDivider(color = Hairline)
             content()
@@ -71,7 +70,7 @@ private fun Group(title: String, icon: ImageVector, content: @Composable ColumnS
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 4.dp)) {
             Icon(icon, null, tint = Accent, modifier = Modifier.size(18.dp))
-            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Accent)
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Accent)
         }
         content()
     }
@@ -102,7 +101,7 @@ fun SettingsPage(engine: Engine, openCalibration: () -> Unit, onBack: () -> Unit
             Knob("Umidade do ar", env.humidity.toFloat(), 0f..100f, "${env.humidity}%", "60% serve na maioria dos casos.") { v -> engine.env { it.copy(humidity = Math.round(v)) } }
         }
         Group("Ajuste fino com termômetro", Icons.Rounded.Tune) {
-            Text("Correção atual: × %.4f  %+.2f °C".format(env.gain, env.offsetC), fontSize = 12.sp, style = tnumStyle())
+            Text("Ajuste atual: %+.2f °C (fator %.4f)".format(env.offsetC, env.gain), fontSize = 12.sp, style = tnumStyle())
             Spacer(Modifier.height(6.dp))
             OutlinedButton(openCalibration) { Text("Abrir assistente de calibração") }
         }
@@ -150,7 +149,7 @@ fun SettingsPage(engine: Engine, openCalibration: () -> Unit, onBack: () -> Unit
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (Capture) -> Unit, onBack: () -> Unit) = Page("Biblioteca", onBack) {
     val context = LocalContext.current
@@ -172,13 +171,13 @@ fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (
             engine.library.annotate(c, title, note); items = engine.library.list()
         }
     }
-    if (items.isNotEmpty()) Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    if (items.isNotEmpty()) FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (selecting) {
-            Text("${selectedIds.size} sel.", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Accent, style = tnumStyle())
+            Text("${selectedIds.size} " + if (selectedIds.size == 1) "selecionada" else "selecionadas", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Accent, style = tnumStyle(),
+                modifier = Modifier.align(Alignment.CenterVertically))
             OutlinedButton({
                 val picked = items.filter { it.id in selectedIds }
                 engine.exportCapturesToGallery(picked) {
@@ -189,7 +188,7 @@ fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (
             }, enabled = selectedIds.isNotEmpty()) {
                 Icon(Icons.Rounded.SaveAlt, null, tint = if (selectedIds.isNotEmpty()) Accent else Muted, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Salvar", color = if (selectedIds.isNotEmpty()) Accent else Muted)
+                Text("Salvar na galeria", color = if (selectedIds.isNotEmpty()) Accent else Muted)
             }
             val selectedPhotos = items.filter { it.id in selectedIds && it.kind.isEmpty() }
             if (selectedIds.size == 2 && selectedPhotos.size == 2) {
@@ -200,7 +199,7 @@ fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (
                 }) {
                     Icon(Icons.Rounded.Compare, null, Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Comparar")
+                    Text("Antes e depois")
                 }
             }
             OutlinedButton({ selectedIds = if (selectedIds.size == items.size) emptySet() else items.map { it.id }.toSet() }) {
@@ -222,7 +221,7 @@ fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (
                     Text(if (picking) "Cancelar" else "Antes e depois")
                 }
             }
-            if (picking) Text(if (first == null) "Toque na primeira" else "Toque na segunda", fontSize = 12.sp, color = Accent)
+            if (picking) Text(if (first == null) "Toque na primeira" else "Toque na segunda", fontSize = 12.sp, color = Accent, modifier = Modifier.align(Alignment.CenterVertically))
             Spacer(Modifier.weight(1f))
             OutlinedButton({ selecting = true; picking = false; first = null }) {
                 Icon(Icons.Rounded.Checklist, null, Modifier.size(16.dp))
@@ -239,7 +238,8 @@ fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (
         Box(Modifier.size(64.dp).clip(CircleShape).background(Panel).border(1.dp, Hairline, CircleShape), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.PhotoLibrary, null, tint = Muted, modifier = Modifier.size(30.dp))
         }
-        Hint("As capturas aparecem aqui. Elas guardam os dados brutos: dá para abrir depois, medir outros pontos, trocar paleta e emissividade.")
+        Hint("Nenhuma captura ainda. Toque no círculo branco na tela principal para tirar a primeira foto. Ela fica guardada aqui com os dados brutos.")
+        Button(onBack) { Text("Voltar à câmera") }
     }
     LazyVerticalGrid(GridCells.Adaptive(160.dp), contentPadding = PaddingValues(10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -247,6 +247,8 @@ fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (
             val image = remember(c.id) { BitmapFactory.decodeFile(c.thumbnail.path)?.asImageBitmap() }
             val isFirst = first?.id == c.id
             val isSelected = selecting && c.id in selectedIds
+            val date = SimpleDateFormat("dd/MM HH:mm", Locale.ROOT).format(java.util.Date(c.time))
+            val description = "Captura de $date" + if (c.title.isNotEmpty()) ", ${c.title}" else ""
             Column(
                 Modifier.clip(RoundedCornerShape(14.dp)).background(if (isFirst || isSelected) Card else Panel)
                     .border(if (isFirst || isSelected) 2.dp else 1.dp, if (isFirst || isSelected) Accent else Hairline, RoundedCornerShape(14.dp))
@@ -270,7 +272,8 @@ fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (
                     ),
             ) {
                 Box(Modifier.fillMaxWidth().aspectRatio(0.8f)) {
-                    if (image != null) Image(image, c.id, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    if (image != null) Image(image, description, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    else Icon(Icons.Rounded.BrokenImage, description, tint = Muted, modifier = Modifier.align(Alignment.Center).size(40.dp))
                     if (selecting) {
                         Box(
                             Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp).clip(CircleShape)
@@ -299,16 +302,16 @@ fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (
                     )
                     if (c.info.optBoolean("celsius")) Text(
                         formatValue(c.info.optDouble("max").toFloat(), true, false, engine.settings.unit),
-                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White, style = tnumStyle(),
+                        fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, style = tnumStyle(),
                         modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(8.dp))
                             .background(Color(0xB8090B10)).padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(start = 10.dp, top = 6.dp, bottom = 6.dp)) {
-                        if (c.title.isNotEmpty()) Text(c.title, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                        if (c.title.isNotEmpty()) Text(c.title, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(SimpleDateFormat("dd/MM HH:mm", Locale.ROOT).format(java.util.Date(c.time)),
+                            Text(date,
                                 fontSize = 11.sp, color = Muted, style = tnumStyle())
                             if (c.info.optString("uri").isNotEmpty()) {
                                 Icon(Icons.Rounded.PhotoLibrary, "Na galeria", tint = Good, modifier = Modifier.size(11.dp))
@@ -348,7 +351,7 @@ fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (
     showing?.let { c ->
         val photo = remember(c.id) { BitmapFactory.decodeFile(c.photoFile.path)?.asImageBitmap() }
         AlertDialog(onDismissRequest = { showing = null }, title = { Text("Foto comum") },
-            text = { if (photo != null) Image(photo, null, Modifier.fillMaxWidth(), contentScale = ContentScale.Fit) },
+            text = { if (photo != null) Image(photo, null, Modifier.fillMaxWidth(), contentScale = ContentScale.Fit) else Text("A foto não pôde ser lida.") },
             confirmButton = { TextButton({ showing = null }) { Text("Fechar") } })
     }
     removing?.let { c ->

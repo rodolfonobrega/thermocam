@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -60,6 +61,19 @@ private fun hit(shape: Shape, x: Float, y: Float, reach: Float): Boolean = when 
     else -> shape.contains(x, y)
 }
 
+/** Botão redondo sobre a imagem: 48dp de toque, 40dp visíveis. */
+@Composable
+private fun OverlayButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(40.dp).background(Color(0xE6090B10), CircleShape).border(1.dp, Outline, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, label, tint = Color.White, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
 @Composable
 fun ThermalSurface(
     engine: Engine,
@@ -83,6 +97,14 @@ fun ThermalSurface(
     val changeTool by rememberUpdatedState(onToolChange)
     val idle by rememberUpdatedState(onIdleTap)
     val alignByHand by rememberUpdatedState(engine.aligningByHand && engine.settings.fusion != Fusion.OFF)
+
+    // um pixel do sensor na direção da tela, levando em conta giro e espelho
+    fun nudge(x: Float, y: Float) {
+        val v = floatArrayOf(x, y)
+        Matrix().also { renderer.matrix(engine.settings, engine.quarter, SENSOR_W.toFloat(), SENSOR_H.toFloat(), Viewport()).invert(it) }.mapVectors(v)
+        val length = hypot(v[0], v[1])
+        engine.adjustAlignment(1f, SENSOR_W / 2f, SENSOR_H / 2f, v[0] / length, v[1] / length)
+    }
 
     Box(modifier) {
         Canvas(Modifier.fillMaxSize().clipToBounds().pointerInput(Unit) {
@@ -251,21 +273,34 @@ fun ThermalSurface(
             ) {
                 Icon(Icons.Rounded.OpenWith, null, tint = Accent, modifier = Modifier.size(16.dp))
                 Text("Arraste a foto · pinça = zoom", fontSize = 12.sp, color = Color.White)
-                Text("Concluir", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Accent)
+                Text("Concluir", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Accent)
+            }
+        }
+        if (alignByHand && engine.scene != null) {
+            // acima do disparador e da diferença entre áreas, que ficam rente à base
+            Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row {
+                    OverlayButton(Icons.Rounded.KeyboardArrowUp, "Mover para cima") { nudge(0f, -1f) }
+                }
+                Row {
+                    OverlayButton(Icons.Rounded.KeyboardArrowLeft, "Mover para a esquerda") { nudge(-1f, 0f) }
+                    OverlayButton(Icons.Rounded.KeyboardArrowDown, "Mover para baixo") { nudge(0f, 1f) }
+                    OverlayButton(Icons.Rounded.KeyboardArrowRight, "Mover para a direita") { nudge(1f, 0f) }
+                }
             }
         }
         if (view.zoom > 1.02f) {
             Row(
                 Modifier.align(Alignment.BottomEnd).padding(8.dp)
                     .clip(RoundedCornerShape(16.dp)).background(Color(0xC8090B10))
-                    .border(1.dp, Hairline, RoundedCornerShape(16.dp))
+                    .border(1.dp, Outline, RoundedCornerShape(16.dp))
                     .clickable { view = Viewport() }
                     .padding(horizontal = 9.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Icon(Icons.Rounded.ZoomOutMap, "Voltar ao zoom 1x", tint = Accent, modifier = Modifier.size(14.dp))
-                Text("%.1f×".format(view.zoom), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White, style = tnumStyle())
+                Text("%.1f×".format(view.zoom), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, style = tnumStyle())
             }
         }
     }

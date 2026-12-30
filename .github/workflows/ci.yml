@@ -24,6 +24,15 @@ jobs:
         with:
           gradle-version: '9.9.3'
       - run: sdkmanager 'platforms;android-36' 'build-tools;36.1.0'
+      # assina sempre com a mesma chave, para o APK novo instalar por cima do anterior
+      - name: Restaurar a chave de assinatura
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          test -n "$KEYSTORE_B64" || { echo "falta o secret KEYSTORE_B64"; exit 1; }
+          mkdir -p "$HOME/.android"
+          echo "$KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+          echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
       - run: gradle --build-cache --no-daemon :app:testDebugUnitTest :app:assembleRelease
         working-directory: app
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

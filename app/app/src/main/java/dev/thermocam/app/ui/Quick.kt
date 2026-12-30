@@ -47,9 +47,8 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
     var palettes by remember { mutableStateOf(false) }
     var layersMenu by remember { mutableStateOf(false) }
     var modesMenu by remember { mutableStateOf(false) }
-    var namingMode by remember { mutableStateOf(false) }
-    if (namingMode) TextDialog("Nome do cenário", "", { namingMode = false }) { if (it.isNotEmpty()) engine.saveMode(it) }
-
+    var scenarios by remember { mutableStateOf(false) }
+    if (scenarios) ScenarioSheet(engine) { scenarios = false }
     if (tool == Tool.ERASE) {
         val out = engine.scene?.out
         val statsMap = out?.shapes?.associate { it.first.id to it.second }.orEmpty()
@@ -62,7 +61,7 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.DeleteOutline, "Modo apagar", tint = Hot, modifier = Modifier.size(18.dp))
-                Text("Toque no que quer apagar", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White, modifier = Modifier.weight(1f))
+                Text("Toque no que quer apagar", fontSize = 12.sp, fontWeight = FontWeight.Normal, color = Color.White, modifier = Modifier.weight(1f))
                 if (engine.shapes.isNotEmpty()) {
                     Row(
                         Modifier.clip(RoundedCornerShape(10.dp)).background(Hot.copy(alpha = 0.18f))
@@ -76,18 +75,18 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Icon(Icons.Rounded.DeleteSweep, null, tint = Hot, modifier = Modifier.size(15.dp))
-                        Text("Apagar todas", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Hot, style = tnumStyle())
+                        Text("Apagar todas", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Hot, style = tnumStyle())
                     }
                 }
                 Row(
                     Modifier.clip(RoundedCornerShape(10.dp)).background(CardElevated)
-                        .border(1.dp, Hairline, RoundedCornerShape(10.dp))
+                        .border(1.dp, Outline, RoundedCornerShape(10.dp))
                         .clickable { onTool(Tool.MOVE) }.padding(horizontal = 9.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(15.dp))
-                    Text("Concluir", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    Text("Concluir", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
             }
             if (engine.shapes.isNotEmpty()) {
@@ -136,11 +135,12 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
         onClick: () -> Unit,
     ) {
         Column(
-            Modifier.widthIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
+            Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
                 .background(if (active) tint.copy(alpha = 0.18f) else Card)
-                .border(1.dp, if (active) tint.copy(alpha = 0.6f) else Hairline, RoundedCornerShape(10.dp))
+                .border(1.dp, if (active) tint.copy(alpha = 0.6f) else Outline, RoundedCornerShape(10.dp))
                 .clickable(onClickLabel = description, onClick = onClick).padding(horizontal = 4.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
             Row(Modifier.height(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 Icon(icon, description, tint = tint, modifier = Modifier.size(18.dp))
@@ -154,8 +154,8 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
         Box {
             iconToggle(
                 if (drawingActive) tool.icon else Icons.Rounded.AddCircleOutline,
-                if (drawingActive) "Sair" else "Medir",
-                if (drawingActive) "Sair de ${tool.label}" else "Medir",
+                if (drawingActive) "Parar de medir" else "Medir",
+                if (drawingActive) "Parar de medir (${tool.label})" else "Medir",
                 drawingActive,
                 tint = if (drawingActive) Accent else Color.White,
             ) {
@@ -209,7 +209,7 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                 PALETTES.forEachIndexed { idx, p ->
                     val selected = idx == s.image.palette
                     DropdownMenuItem(
-                        text = { Text(p.name, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) },
+                        text = { Text(p.name, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal) },
                         onClick = { engine.edit { it.copy(palette = idx) }; palettes = false },
                         leadingIcon = {
                             Box(Modifier.size(28.dp, 14.dp).clip(RoundedCornerShape(4.dp))
@@ -230,11 +230,11 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                     val label = when (c) {
                         Contrast.LINEAR -> "Contraste: Linear"
                         Contrast.EQUALIZE -> "Contraste: Equalizado"
-                        Contrast.DETAIL -> "Contraste: Realce"
+                        Contrast.DETAIL -> "Contraste: Realce de detalhe"
                     }
                     val selected = s.image.contrast == c
                     DropdownMenuItem(
-                        text = { Text(label, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) },
+                        text = { Text(label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal) },
                         onClick = { engine.edit { it.copy(contrast = c) }; palettes = false },
                         trailingIcon = if (selected) { { Icon(Icons.Rounded.Check, null, tint = Accent, modifier = Modifier.size(16.dp)) } } else null,
                     )
@@ -243,28 +243,8 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
         }
 
         Box {
-            iconToggle(Icons.Rounded.Layers, "Camadas", "Camadas: fusão e miras", layersActive) { layersMenu = true }
+            iconToggle(Icons.Rounded.FilterCenterFocus, "Miras", "Miras: mais quente, mais frio e centro", false, tint = Color.White) { layersMenu = true }
             DropdownMenu(layersMenu, { layersMenu = false }) {
-                for (m in Fusion.entries) {
-                    val label = when (m) {
-                        Fusion.OFF -> "Fusão desligada"
-                        Fusion.DETAIL -> "Fusão: Detalhes"
-                        Fusion.EDGES -> "Fusão: Contornos"
-                        Fusion.BLEND -> "Fusão: Mistura"
-                        Fusion.SPLIT -> "Fusão: Cortina"
-                    }
-                    val selected = s.fusion == m
-                    DropdownMenuItem(
-                        text = { Text(label, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) },
-                        onClick = {
-                            if (m != Fusion.OFF) requestCamera()
-                            engine.update(s.copy(fusion = m))
-                            layersMenu = false
-                        },
-                        trailingIcon = if (selected) { { Icon(Icons.Rounded.Check, null, tint = Accent, modifier = Modifier.size(16.dp)) } } else null,
-                    )
-                }
-                HorizontalDivider()
                 @Composable fun crossItem(name: String, icon: ImageVector, iconTint: Color, on: Boolean, change: Settings) =
                     DropdownMenuItem(
                         text = { Text(name) },
@@ -272,9 +252,9 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                         leadingIcon = { Icon(icon, null, tint = iconTint, modifier = Modifier.size(18.dp)) },
                         trailingIcon = { Checkbox(on, null) },
                     )
-                crossItem("Mira: Mais quente", Icons.Rounded.Whatshot, Hot, s.showHot, s.copy(showHot = !s.showHot))
-                crossItem("Mira: Mais frio", Icons.Rounded.AcUnit, Cold, s.showCold, s.copy(showCold = !s.showCold))
-                crossItem("Mira: Centro", Icons.Rounded.Add, Color.White, s.showCenter, s.copy(showCenter = !s.showCenter))
+                crossItem("Mais quente", Icons.Rounded.Whatshot, Hot, s.showHot, s.copy(showHot = !s.showHot))
+                crossItem("Mais frio", Icons.Rounded.AcUnit, Cold, s.showCold, s.copy(showCold = !s.showCold))
+                crossItem("Centro", Icons.Rounded.Add, Color.White, s.showCenter, s.copy(showCenter = !s.showCenter))
             }
         }
 
@@ -289,9 +269,9 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
 
         Box {
             iconToggle(
-                if (timeActive) Icons.Rounded.History else Icons.Rounded.Bookmarks,
-                "Cenários",
-                "Cenários e imagem no tempo",
+                Icons.Rounded.History,
+                "Tempo",
+                "Imagem no tempo",
                 timeActive,
                 tint = if (timeActive) Accent else Color.White,
             ) { modesMenu = true }
@@ -299,7 +279,7 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                 DropdownMenuItem(text = { Text("Imagem no tempo", fontSize = 12.sp, color = Muted) }, onClick = {}, enabled = false)
                 for (m in LiveMode.entries) {
                     val label = when (m) {
-                        LiveMode.NORMAL -> "Tempo: Normal"
+                        LiveMode.NORMAL -> "Normal"
                         LiveMode.HOLD_MAX -> "Reter máximas"
                         LiveMode.HOLD_MIN -> "Reter mínimas"
                         LiveMode.AIRFLOW -> "Fluxo de ar"
@@ -307,7 +287,7 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                     }
                     val selected = s.image.liveMode == m
                     DropdownMenuItem(
-                        text = { Text(label, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) },
+                        text = { Text(label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal) },
                         onClick = {
                             engine.setLiveMode(m)
                             modesMenu = false
@@ -329,36 +309,16 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                         leadingIcon = { Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(18.dp)) },
                     )
                 }
-                HorizontalDivider()
-                HorizontalDivider()
-                DropdownMenuItem(text = { Text("Meus cenários", fontSize = 12.sp, color = Muted) }, onClick = {}, enabled = false)
-                for (m in engine.modes) {
-                    DropdownMenuItem(
-                        text = { Text(m.name) },
-                        onClick = { engine.useMode(m); modesMenu = false },
-                        leadingIcon = { Icon(Icons.Rounded.Star, null, tint = Accent, modifier = Modifier.size(16.dp)) },
-                    )
-                }
-                DropdownMenuItem(
-                    text = { Text("Salvar ajustes atuais…") },
-                    onClick = { namingMode = true; modesMenu = false },
-                    leadingIcon = { Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp)) },
-                )
-                DropdownMenuItem(text = { Text("Cenários prontos", fontSize = 12.sp, color = Muted) }, onClick = {}, enabled = false)
-                for (p in PRESETS) {
-                    DropdownMenuItem(
-                        text = { Text(p.name) },
-                        onClick = { engine.applyScenario(p.name, p.apply); modesMenu = false },
-                    )
-                }
             }
         }
+
+        iconToggle(Icons.Rounded.Bookmarks, "Cenários", "Escolher cenário", false, tint = Color.White) { scenarios = true }
 
         if (engine.recordStatus != null || engine.source == Source.LIVE) {
             val recordingRecords = engine.recordStatus != null
             iconToggle(
                 Icons.Rounded.TrackChanges,
-                "Recordes",
+                "Foto auto",
                 if (recordingRecords) "Parar captura de recordes" else "Captura automática de recordes",
                 recordingRecords,
             ) { engine.toggleRecords() }
@@ -368,7 +328,7 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
             val calibration = engine.cameraCalibration ?: s.autoCalibration
             iconToggle(
                 if (calibration == false) Icons.Rounded.SyncDisabled else Icons.Rounded.Autorenew,
-                "Autocalibrar",
+                "Obturador",
                 when (calibration) {
                     null -> "Desligar a calibração automática"
                     true -> "Calibração automática ligada. Toque para desligar"
@@ -441,7 +401,7 @@ fun SelectedShapeBar(engine: Engine, selectedId: Int?, onDismiss: () -> Unit) {
                 if (st != null) {
                     val summary = if (shape.kind == ShapeKind.POINT) f(st.max.value)
                     else "máx ${f(st.max.value)} · mín ${f(st.min.value)} · Δ ${f(st.max.value - st.min.value, true)}"
-                    Text(summary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, style = tnumStyle(), maxLines = 1)
+                    Text(summary, fontSize = 12.sp, fontWeight = FontWeight.Bold, style = tnumStyle(), maxLines = 1)
                 }
             }
             if (shape.isArea) {
@@ -535,7 +495,7 @@ fun ReviewBar(engine: Engine) {
         }
         action(Icons.Rounded.PictureAsPdf, "PDF") { reporting = true }
         if (cap?.photoFile?.exists() == true) {
-            action(Icons.Rounded.PhotoCamera, "Foto") { showingPhoto = true }
+            action(Icons.Rounded.PhotoCamera, "Foto comum") { showingPhoto = true }
         }
         if (cap != null) {
             action(Icons.Rounded.Edit, "Anotar") { annotating = true }
@@ -551,13 +511,16 @@ fun setScale(engine: Engine, lo: Float, hi: Float) = engine.edit { it.copy(scale
 
 private fun editable(engine: Engine) = engine.scene?.out?.let { it.celsius && !it.difference } == true
 
+private const val SCALE_LOCKED_OUT = "A escala só se ajusta em °C, fora do modo diferença."
+
 /** Arrastar escolhe o trecho; tocar abre o ajuste fino. */
 fun Modifier.scaleGestures(engine: Engine, vertical: Boolean, dragging: (ScaleDragging?) -> Unit, tapped: () -> Unit): Modifier =
     semantics { contentDescription = "Barra da escala" }.pointerInput(vertical) {
         awaitEachGesture {
             val down = awaitFirstDown()
             val out = engine.scene?.out
-            if (out == null || !editable(engine)) return@awaitEachGesture
+            if (out == null) return@awaitEachGesture
+            if (!editable(engine)) { engine.message = SCALE_LOCKED_OUT; return@awaitEachGesture }
             fun place(x: Float, y: Float) = if (vertical) 1f - y / size.height else x / size.width
             val a = place(down.position.x, down.position.y)
             val lo = out.scaleLo
@@ -588,35 +551,37 @@ enum class ScaleEdit { LOW, HIGH, BOTH }
 @Composable
 fun ScaleEditor(engine: Engine, what: ScaleEdit, close: () -> Unit) {
     val out = engine.scene?.out ?: return
-    if (!editable(engine)) { LaunchedEffect(Unit) { close() }; return }
+    if (!editable(engine)) { LaunchedEffect(Unit) { engine.message = SCALE_LOCKED_OUT; close() }; return }
     val i = engine.settings.image
     val unit = engine.settings.unit
     val manual = i.scaleMode == ScaleMode.MANUAL
     val lo = if (manual) i.manualLo else out.scaleLo
     val hi = if (manual) i.manualHi else out.scaleHi
-    fun low(v: Float) = setScale(engine, v, maxOf(hi, v + 0.1f))
-    fun high(v: Float) = setScale(engine, minOf(lo, v - 0.1f), v)
+    fun low(v: Float) = setScale(engine, v, hi)
+    fun high(v: Float) = setScale(engine, lo, v)
     when (what) {
-        ScaleEdit.LOW -> NumberDialog("Mínimo da escala (${unit.symbol})", toUnit(lo, unit), close) { low(fromUnit(it, unit)) }
-        ScaleEdit.HIGH -> NumberDialog("Máximo da escala (${unit.symbol})", toUnit(hi, unit), close) { high(fromUnit(it, unit)) }
+        ScaleEdit.LOW -> NumberDialog("Mínimo da escala (${unit.symbol})", toUnit(lo, unit), close,
+            { limitError(fromUnit(it, unit), unit, null, hi) }) { low(fromUnit(it, unit)) }
+        ScaleEdit.HIGH -> NumberDialog("Máximo da escala (${unit.symbol})", toUnit(hi, unit), close,
+            { limitError(fromUnit(it, unit), unit, lo, null) }) { high(fromUnit(it, unit)) }
         ScaleEdit.BOTH -> {
             val bounds = remember { floor(minOf(out.frameStats.min.value, lo) - 10f)..floor(maxOf(out.frameStats.max.value, hi) + 25f) }
             ModalBottomSheet(close, containerColor = Panel, scrimColor = Color(0x44000000)) {
                 Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Escala de cores", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    TempControl("Máximo", hi, unit, bounds) { high(it) }
-                    TempControl("Mínimo", lo, unit, bounds) { low(it) }
+                    Text("Escala de cores", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    TempControl("Máximo", hi, unit, bounds, otherMin = lo) { high(it) }
+                    TempControl("Mínimo", lo, unit, bounds, otherMax = hi) { low(it) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         FilterChip(
-                            i.scaleMode == ScaleMode.AUTO,
+                            i.scaleMode != ScaleMode.LOCKED && i.scaleMode != ScaleMode.MANUAL,
                             { engine.edit { it.copy(scaleMode = ScaleMode.AUTO) } },
                             { Text("Automática") },
                             leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(16.dp)) },
                         )
                         FilterChip(
-                            i.scaleMode == ScaleMode.LOCKED,
-                            { engine.edit { it.copy(scaleMode = ScaleMode.LOCKED) } },
-                            { Text("Travar") },
+                            manual || i.scaleMode == ScaleMode.LOCKED,
+                            { if (!manual) engine.edit { it.copy(scaleMode = ScaleMode.LOCKED) } },
+                            { Text("Fixa") },
                             leadingIcon = { Icon(Icons.Rounded.Lock, null, Modifier.size(16.dp)) },
                         )
                         Spacer(Modifier.weight(1f))
@@ -634,7 +599,7 @@ private val QUICK_MATERIALS = listOf(
     "Placa / PCB" to 0.91,
     "Madeira" to 0.90,
     "Vidro" to 0.92,
-    "Alumínio anod." to 0.77,
+    "Alumínio anodizado" to 0.77,
     "Metal oxidado" to 0.70,
     "Aço inox" to 0.30,
 )
@@ -646,7 +611,7 @@ fun EmissivitySheet(engine: Engine, close: () -> Unit) {
     ModalBottomSheet(close, containerColor = Panel, scrimColor = Color(0x44000000)) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Emissividade do material", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text("Emissividade do material (ε)", fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 TextButton(close) { Text("Pronto") }
             }
             Chips(

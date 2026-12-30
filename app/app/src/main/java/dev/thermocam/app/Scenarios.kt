@@ -21,10 +21,10 @@ fun describeChanges(before: Settings, after: Settings): List<String> {
     if (a.contrast != b.contrast) out += "contraste " + when (b.contrast) { Contrast.LINEAR -> "linear"; Contrast.EQUALIZE -> "equalizado"; Contrast.DETAIL -> "com realce de detalhes" }
     if (a.scaleMode != b.scaleMode || (b.scaleMode == ScaleMode.MANUAL && (a.manualLo != b.manualLo || a.manualHi != b.manualHi)))
         out += "escala " + when (b.scaleMode) {
-            ScaleMode.AUTO -> "automática"; ScaleMode.LOCKED -> "travada"; ScaleMode.AREAS -> "pelas áreas"; ScaleMode.AROUND -> "em volta do centro"
-            ScaleMode.MANUAL -> "manual de ${g(b.manualLo)} a ${g(b.manualHi)} °C"
+            ScaleMode.AUTO -> "automática"; ScaleMode.LOCKED -> "fixa"; ScaleMode.AREAS -> "automática pelas áreas"; ScaleMode.AROUND -> "automática pelo centro"
+            ScaleMode.MANUAL -> "fixa de ${g(b.manualLo)} a ${g(b.manualHi)} °C"
         }
-    if (a.minSpan != b.minSpan) out += "abertura mínima da escala ${g(b.minSpan)} °C"
+    if (a.minSpan != b.minSpan) out += "faixa mínima da escala ${g(b.minSpan)} °C"
     if (a.hotSpots != b.hotSpots || (b.hotSpots && a.hotSpotDelta != b.hotSpotDelta))
         out += if (b.hotSpots) "pontos quentes ligados (Δ mínimo ${g(b.hotSpotDelta)} °C)" else "pontos quentes desligados"
     if (a.temporal != b.temporal) out += "suavização no tempo ${b.temporal}"

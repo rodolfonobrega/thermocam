@@ -10,6 +10,7 @@ val Panel = Color(0xFF121620)
 val Card = Color(0xFF1A202E)
 val CardElevated = Color(0xFF232B3D)
 val Hairline = Color(0xFF283044)
+val Outline = Color(0xFF717C93) // contorno de controles (3:1 ou mais); Hairline fica para divisórias e caixas
 val Accent = Color(0xFFFF8A4C)
 val Hot = Color(0xFFFF5A5F)
 val Cold = Color(0xFF38BDF8)

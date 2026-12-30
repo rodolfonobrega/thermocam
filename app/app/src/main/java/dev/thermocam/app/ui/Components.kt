@@ -46,10 +46,10 @@ fun Title(text: String) = Text(text.uppercase(), fontWeight = FontWeight.Bold, f
 fun Section(title: String, startOpen: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     var open by rememberSaveable(title) { mutableStateOf(startOpen) }
     Row(
-        Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "Fechar" else "Abrir") { open = !open }.heightIn(min = 44.dp),
+        Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "Fechar" else "Abrir") { open = !open }.heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (open) Accent else MaterialTheme.colorScheme.onSurface,
+        Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (open) Accent else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f))
         androidx.compose.material3.Icon(if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, null, tint = Muted)
     }
@@ -105,44 +105,63 @@ fun Toggle(title: String, checked: Boolean, help: String? = null, onChange: (Boo
 @Composable
 fun Knob(
     title: String, value: Float, range: ClosedFloatingPointRange<Float>, shown: String,
-    help: String? = null, steps: Int = 0, onChange: (Float) -> Unit,
+    help: String? = null, steps: Int = 0, enabled: Boolean = true, onChange: (Float) -> Unit,
 ) {
     Column {
         Explained(title, help) { Text(shown, color = Muted, fontSize = 12.sp, style = tnumStyle()) }
-        Slider(value.coerceIn(range.start, range.endInclusive), onChange, valueRange = range, steps = steps,
-            modifier = Modifier.height(30.dp))
+        Slider(value.coerceIn(range.start, range.endInclusive), onChange, valueRange = range, steps = steps, enabled = enabled,
+            modifier = Modifier.heightIn(min = 48.dp))
     }
 }
 
 @Composable
-fun NumberDialog(title: String, initial: Float, onDismiss: () -> Unit, onValue: (Float) -> Unit) {
+fun NumberDialog(
+    title: String, initial: Float, onDismiss: () -> Unit,
+    validate: (Float) -> String? = { null }, onValue: (Float) -> Unit,
+) {
     var text by remember { mutableStateOf("%.1f".format(initial)) }
     val parsed = text.replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() }
+    val error = if (parsed == null) "Digite um número, como 60,5" else validate(parsed)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(text, { text = it }, singleLine = true, isError = parsed == null,
-                supportingText = if (parsed == null) ({ Text("Digite um número, como 60,5") }) else null,
+            OutlinedTextField(text, { text = it }, singleLine = true, isError = error != null,
+                supportingText = error?.let { e -> { Text(e) } },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
         },
-        confirmButton = { TextButton({ parsed?.let(onValue); onDismiss() }, enabled = parsed != null) { Text("Aplicar") } },
+        confirmButton = { TextButton({ parsed?.let(onValue); onDismiss() }, enabled = error == null) { Text("Aplicar") } },
         dismissButton = { TextButton(onDismiss) { Text("Cancelar") } },
     )
 }
 
+/** Folga mínima entre os dois limites de uma escala, em °C. */
+private const val LIMIT_GAP = 0.1f
+
 /** Temperatura ajustável: botões finos, controle deslizante e digitação ao tocar no número. */
 @Composable
-fun TempControl(title: String, celsius: Float, unit: TempUnit, bounds: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
+fun TempControl(
+    title: String, celsius: Float, unit: TempUnit, bounds: ClosedFloatingPointRange<Float>,
+    otherMin: Float? = null, otherMax: Float? = null, onChange: (Float) -> Unit,
+) {
     var typing by remember { mutableStateOf(false) }
     val shown = "%.1f %s".format(toUnit(celsius, unit), unit.symbol)
+    // o outro limite não se mexe sozinho: este para nele
+    fun change(v: Float) {
+        var c = v
+        if (otherMin != null) c = maxOf(c, otherMin + LIMIT_GAP)
+        if (otherMax != null) c = minOf(c, otherMax - LIMIT_GAP)
+        onChange(c)
+    }
     @Composable fun stepButton(label: String, delta: Float) {
+        // área de toque de 48 dp em volta do desenho do botão
         Box(
-            Modifier.clip(RoundedCornerShape(8.dp)).background(Card).border(1.dp, Hairline, RoundedCornerShape(8.dp))
-                .clickable { onChange(celsius + delta) }.padding(horizontal = 8.dp, vertical = 10.dp),
+            Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(RoundedCornerShape(8.dp)).clickable { change(celsius + delta) },
             contentAlignment = Alignment.Center,
         ) {
-            Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Accent, style = tnumStyle())
+            Text(label, fontSize = 12.sp, color = Accent, style = tnumStyle(),
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Card).border(1.dp, Outline, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 8.dp, vertical = 10.dp))
         }
     }
     Column(Modifier.padding(vertical = 2.dp)) {
@@ -151,16 +170,28 @@ fun TempControl(title: String, celsius: Float, unit: TempUnit, bounds: ClosedFlo
             stepButton("−1", -1f)
             stepButton("−0,1", -0.1f)
             Box(
-                Modifier.clip(RoundedCornerShape(8.dp)).background(CardElevated).border(1.dp, Hairline, RoundedCornerShape(8.dp))
-                    .clickable { typing = true }.padding(horizontal = 9.dp, vertical = 5.dp),
+                Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(RoundedCornerShape(8.dp)).clickable { typing = true },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(shown, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, style = tnumStyle())
+                Text(shown, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, style = tnumStyle(),
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(CardElevated).border(1.dp, Outline, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 9.dp, vertical = 5.dp))
             }
             stepButton("+0,1", 0.1f)
             stepButton("+1", 1f)
         }
-        Slider(celsius.coerceIn(bounds.start, bounds.endInclusive), onChange, valueRange = bounds, modifier = Modifier.height(28.dp))
+        Slider(celsius.coerceIn(bounds.start, bounds.endInclusive), { change(it) }, valueRange = bounds, modifier = Modifier.heightIn(min = 48.dp))
     }
-    if (typing) NumberDialog("$title (${unit.symbol})", toUnit(celsius, unit), { typing = false }) { onChange(fromUnit(it, unit)) }
+    if (typing) NumberDialog("$title (${unit.symbol})", toUnit(celsius, unit), { typing = false },
+        { limitError(fromUnit(it, unit), unit, otherMin, otherMax) }) { onChange(fromUnit(it, unit)) }
+}
+
+/** Explica por que o valor digitado passaria do outro limite; null quando pode aplicar. */
+fun limitError(celsius: Float, unit: TempUnit, otherMin: Float?, otherMax: Float?): String? {
+    fun shown(c: Float) = "%.1f %s".format(toUnit(c, unit), unit.symbol)
+    return when {
+        otherMax != null && celsius > otherMax - LIMIT_GAP + 0.001f -> "O mínimo precisa ser menor que o máximo (${shown(otherMax)})."
+        otherMin != null && celsius < otherMin + LIMIT_GAP - 0.001f -> "O máximo precisa ser maior que o mínimo (${shown(otherMin)})."
+        else -> null
+    }
 }

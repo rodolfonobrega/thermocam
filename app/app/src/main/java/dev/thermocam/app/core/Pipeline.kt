@@ -234,8 +234,8 @@ class Pipeline {
         // A trava conserva também a equalização da última imagem exibida.
         val frozen = locked?.takeIf { it.contrast == o.contrast }
         val curve = frozen?.curve ?: FloatArray(CURVE + 1) { it / CURVE.toFloat() }
-        // na manual os limites são fixos, então o realce de detalhe não pode redistribuir as cores pela cena
-        val fixedTones = o.scaleMode == ScaleMode.MANUAL && o.contrast == Contrast.DETAIL
+        // na escala fixa a mesma cor é a mesma temperatura: o contraste não pode redistribuir as cores pela cena
+        val fixedTones = o.scaleMode == ScaleMode.MANUAL && o.contrast != Contrast.LINEAR
         if (frozen == null && o.contrast != Contrast.LINEAR && !difference && !fixedTones) {
             val bins = IntArray(CURVE)
             for (v in values.v) bins[((v - lo) / span * (CURVE - 1)).toInt().coerceIn(0, CURVE - 1)]++

@@ -31,9 +31,25 @@ class MainActivity : ComponentActivity() {
 
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) { askAndConnect(); engine.update(engine.settings) }
-        else { engine.message = "Sem a permissão de câmera o Android não deixa abrir a térmica."; engine.update(engine.settings.copy(fusion = Fusion.OFF)) }
+        else {
+            engine.update(engine.settings.copy(fusion = Fusion.OFF))
+            // sem justificativa a mostrar depois de negar: o Android não pergunta mais
+            if (shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) engine.message = "Sem permissão de câmera, o Android não libera a térmica. Toque em Conectar câmera para pedir de novo."
+            else offerAppSettings()
+        }
     }
 
+
+    private fun offerAppSettings() {
+        android.app.AlertDialog.Builder(this)
+            .setMessage("A permissão de câmera está negada. Ative Câmera nas configurações do app.")
+            .setPositiveButton("Abrir configurações do app") { _, _ ->
+                asked = false // na volta, o pedido da permissão USB ainda pode ser feito
+                startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", packageName, null)))
+            }
+            .setNegativeButton("Agora não", null)
+            .show()
+    }
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {

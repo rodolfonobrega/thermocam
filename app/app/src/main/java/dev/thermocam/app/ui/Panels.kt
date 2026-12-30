@@ -46,7 +46,7 @@ fun ImagePanel(engine: Engine) {
     Title("Paleta de cores")
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         PALETTES.forEachIndexed { n, p ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(68.dp).clickable { engine.edit { it.copy(palette = n) } }) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(68.dp).heightIn(min = 48.dp).clickable { engine.edit { it.copy(palette = n) } }) {
                 Box(Modifier.size(60.dp, 30.dp).clip(RoundedCornerShape(8.dp))
                     .background(Brush.horizontalGradient(p.stops.map { Color(0xFF000000 or it.toLong()) }))
                     .border(if (n == i.palette) 2.dp else 0.dp, if (n == i.palette) Color.White else Color.Transparent, RoundedCornerShape(8.dp)))
@@ -83,8 +83,9 @@ fun ImagePanel(engine: Engine) {
     })
     if (i.contrast == Contrast.DETAIL) Knob("Força do realce", i.detail, 0f..1f, "${(i.detail * 100).toInt()}%",
         "30 a 60% costuma ficar natural. Acima disso o ruído aparece.") { v -> engine.edit { it.copy(detail = v) } }
+    val sharpens = i.superRes != SuperRes.OFF
     Knob("Nitidez", i.sharpen, 0f..1f, "${(i.sharpen * 100).toInt()}%",
-        "Só age com a super resolução ligada. 20 a 40% é um bom começo.") { v -> engine.edit { it.copy(sharpen = v) } }
+        if (sharpens) "20 a 40% é um bom começo." else "Ligue a super resolução para usar a nitidez.", enabled = sharpens) { v -> engine.edit { it.copy(sharpen = v) } }
     Knob("Brilho", i.brightness, -0.4f..0.4f, "%+d".format((i.brightness * 100).toInt())) { v -> engine.edit { it.copy(brightness = v) } }
     Knob("Gama", i.gamma, 0.4f..2.5f, "%.2f".format(i.gamma), "Acima de 1 clareia as partes frias; abaixo de 1 destaca as quentes.") { v -> engine.edit { it.copy(gamma = v) } }
 
@@ -97,12 +98,6 @@ fun ImagePanel(engine: Engine) {
     ResetTab("a imagem") { engine.resetTab("Aba Imagem restaurada.") { engine.update(s.copy(image = i.imageTabDefaults(), smooth = Settings().smooth)) } }
 }
 
-private val RANGES = listOf(
-    Triple("Corpo", 28f, 40f), Triple("Casa", 15f, 30f), Triple("Parede fria", 8f, 24f), Triple("Geladeira e freezer", -20f, 10f),
-    Triple("Ar-condicionado", 5f, 35f), Triple("Eletrônica", 20f, 80f), Triple("Elétrica", 20f, 100f),
-    Triple("Cozinha", 20f, 130f), Triple("Motor e carro", 20f, 150f),
-)
-
 @Composable
 fun ScalePanel(engine: Engine) {
     val s = engine.settings
@@ -111,40 +106,31 @@ fun ScalePanel(engine: Engine) {
     Title("Posição na tela")
     Chips(ScalePosition.entries, s.scalePosition, { it.label }) { engine.update(s.copy(scalePosition = it)) }
     Title("Escala de cores")
-    Chips(ScaleMode.entries, i.scaleMode, {
-        when (it) { ScaleMode.AUTO -> "Automática"; ScaleMode.LOCKED -> "Travada"; ScaleMode.MANUAL -> "Manual"; ScaleMode.AREAS -> "Pelas áreas"; ScaleMode.AROUND -> "Em volta do centro" }
-    }) { mode ->
-        engine.edit {
-            if (mode == ScaleMode.MANUAL && it.scaleMode != ScaleMode.MANUAL && out != null && out.celsius && !out.difference)
-                it.copy(scaleMode = mode, manualLo = out.scaleLo, manualHi = out.scaleHi)
-            else it.copy(scaleMode = mode)
-        }
+    val fixed = i.scaleMode == ScaleMode.LOCKED || i.scaleMode == ScaleMode.MANUAL
+    Chips(listOf(false, true), fixed, { if (it == true) "Fixa" else "Automática" }) { fix ->
+        if (fix != fixed) engine.edit { it.copy(scaleMode = if (fix == true) ScaleMode.LOCKED else ScaleMode.AUTO) }
     }
-    Hint(when (i.scaleMode) {
-        ScaleMode.AUTO -> "Inclui a mínima e a máxima da cena quando Ignorar extremos está em 0%."
-        ScaleMode.LOCKED -> "Congela os limites atuais: a mesma cor passa a significar sempre a mesma temperatura."
-        ScaleMode.MANUAL -> "Você define o mínimo e o máximo. Ex.: corpo 28 a 38; casa 15 a 30; eletrônica 20 a 80."
-        ScaleMode.AREAS -> "Calcula a escala só com o que está dentro das áreas desenhadas em Medir."
-        ScaleMode.AROUND -> "A escala acompanha o que está no centro da imagem, com a folga que você escolher. Bom para comparar o entorno com um alvo."
-    })
+    if (!fixed) {
+        Hint("Os limites se ajustam sozinhos. Escolha o que eles acompanham:")
+        Chips(listOf(ScaleMode.AUTO, ScaleMode.AREAS, ScaleMode.AROUND), i.scaleMode, {
+            when (it) { ScaleMode.AREAS -> "Áreas marcadas"; ScaleMode.AROUND -> "Centro"; else -> "Cena toda" }
+        }) { mode -> engine.edit { it.copy(scaleMode = mode ?: ScaleMode.AUTO) } }
+        if (i.scaleMode == ScaleMode.AREAS) Hint("Só o que está dentro das áreas desenhadas em Medir.")
+    } else Hint("Os limites ficam parados: a mesma cor é sempre a mesma temperatura. Mude os valores abaixo ou arraste a barra de cores.")
     if (i.scaleMode == ScaleMode.AROUND) Knob("Folga acima e abaixo", i.aroundSpan, 0.5f..30f, "± " + formatValue(i.aroundSpan, true, true, s.unit).removePrefix("+"),
         "Menor mostra diferenças sutis; maior abrange mais temperaturas.") { v -> engine.edit { it.copy(aroundSpan = v) } }
-    Title("Escalas prontas")
-    Hint("Só definem o mínimo e o máximo da escala de cores (escala Manual). Não mudam material, paleta nem alarmes. Para mudar tudo de uma vez, veja Cenários na aba Mais.")
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((name, lo, hi) in RANGES) AssistChip({
-            engine.edit { it.copy(scaleMode = ScaleMode.MANUAL, manualLo = lo, manualHi = hi) }
-        }, { Text("$name  ${formatValue(lo, true, false, s.unit, false)} a ${formatValue(hi, true, false, s.unit, false)}") })
-    }
-    if (i.scaleMode == ScaleMode.MANUAL) {
+    if (fixed) {
         if (out?.celsius == true && !out.difference) {
-            val bounds = rememberBounds(engine, i.manualLo, i.manualHi)
-            TempControl("Máximo", i.manualHi, s.unit, bounds) { v -> engine.edit { it.copy(manualHi = v, manualLo = minOf(it.manualLo, v - 0.1f)) } }
-            TempControl("Mínimo", i.manualLo, s.unit, bounds) { v -> engine.edit { it.copy(manualLo = v, manualHi = maxOf(it.manualHi, v + 0.1f)) } }
-        } else Hint("A escala manual precisa de temperaturas em °C (e não funciona no modo diferença).")
+            val manual = i.scaleMode == ScaleMode.MANUAL
+            val lo = if (manual) i.manualLo else out.scaleLo
+            val hi = if (manual) i.manualHi else out.scaleHi
+            val bounds = rememberBounds(engine, lo, hi)
+            TempControl("Máximo", hi, s.unit, bounds, otherMin = lo) { v -> setScale(engine, lo, v) }
+            TempControl("Mínimo", lo, s.unit, bounds, otherMax = hi) { v -> setScale(engine, v, hi) }
+        } else Hint("Para mudar os valores é preciso ter temperaturas em °C, fora do modo Diferença.")
     }
     if (i.scaleMode == ScaleMode.AUTO || i.scaleMode == ScaleMode.AREAS) {
-        Knob("Abertura mínima", i.minSpan, 0.5f..15f, formatValue(i.minSpan, true, true, engine.settings.unit).removePrefix("+"),
+        Knob("Faixa mínima da escala", i.minSpan, 0.5f..15f, formatValue(i.minSpan, true, true, engine.settings.unit).removePrefix("+"),
             "Impede que uma parede uniforme vire um mar de ruído colorido. O padrão é 5 °C; suba se a imagem ficar confusa e diminua para achar diferenças sutis.") { v -> engine.edit { it.copy(minSpan = v) } }
         Knob("Ignorar extremos", i.clipPercent, 0f..5f, "%.1f%%".format(i.clipPercent),
             "Em 0%, inclui todos os pixels. Acima de 0%, descarta essa porcentagem em cada ponta da escala, sem alterar as medições.") { v -> engine.edit { it.copy(clipPercent = v) } }
@@ -159,7 +145,7 @@ fun IsothermPanel(engine: Engine) {
         "Ao vivo, tira uma única foto quando uma mancha de pelo menos 3×3 pixels entrar na faixa e ficar por 1 segundo. Depois desliga sozinho.") { engine.armRange(it) }
     else Hint("Escolha um tipo de faixa para poder tirar uma foto quando ela aparecer.")
     DewSection(engine)
-    ResetTab("a faixa") { engine.resetTab("Aba Faixa restaurada.") { engine.edit { it.rangeTabDefaults() } } }
+    ResetTab("o destaque") { engine.resetTab("Aba Destacar restaurada.") { engine.edit { it.rangeTabDefaults() } } }
 }
 
 @Composable
@@ -188,11 +174,11 @@ private fun IsothermControls(engine: Engine) {
     Chips(IsoStyle.entries, i.isoStyle, {
         when (it) { IsoStyle.PAINT -> "Pintar de uma cor"; IsoStyle.ONLY -> "Cores só na faixa"; IsoStyle.HIDE -> "Apagar o resto" }
     }) { v -> engine.edit { it.copy(isoStyle = v) } }
-    if (i.isoStyle == IsoStyle.PAINT) Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 6.dp)) {
+    if (i.isoStyle == IsoStyle.PAINT) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 2.dp)) {
         for ((c, name) in listOf(0xff00e676 to "Verde", 0xff00e5ff to "Ciano", 0xffffea00 to "Amarelo", 0xffff1744 to "Vermelho", 0xffd500f9 to "Roxo", 0xffffffff to "Branco"))
-            Box(Modifier.semantics { contentDescription = name; selected = i.isoColor == c.toInt() }.size(40.dp).clip(CircleShape).background(Color(c))
-                .border(3.dp, if (i.isoColor == c.toInt()) Color.White else Ink, CircleShape)
-                .clickable { engine.edit { it.copy(isoColor = c.toInt()) } })
+            Box(Modifier.semantics { contentDescription = name; selected = i.isoColor == c.toInt() }.size(48.dp).clip(CircleShape)
+                .clickable { engine.edit { it.copy(isoColor = c.toInt()) } }.padding(4.dp).clip(CircleShape).background(Color(c))
+                .border(3.dp, if (i.isoColor == c.toInt()) Color.White else Ink, CircleShape))
     }
 }
 
@@ -240,7 +226,7 @@ fun MeasurePanel(engine: Engine, tool: Tool, onTool: (Tool) -> Unit) {
                     if (shape.kind == ShapeKind.POINT) Text(f(st.max.value), fontSize = 16.sp, style = tnumStyle())
                     else {
                         Text("máx ${f(st.max.value)}   mín ${f(st.min.value)}", fontSize = 12.sp, style = tnumStyle())
-                        Text("média ${f(st.average)}   Δ ${f(st.max.value - st.min.value, true)}", fontSize = 12.sp, color = Muted, style = tnumStyle())
+                        Text("média ${f(st.average)}\namplitude ${f(st.max.value - st.min.value, true)}", fontSize = 12.sp, color = Muted, style = tnumStyle())
                     }
                 }
                 IconButton({ limiting = engine.shapes.firstOrNull { it.id == shape.id } }) {
@@ -263,7 +249,7 @@ fun MeasurePanel(engine: Engine, tool: Tool, onTool: (Tool) -> Unit) {
     }
     if (engine.shapes.isNotEmpty()) TextButton({ engine.deleteShapes(emptyList(), "Marcações apagadas") }) { Text("Apagar todas") }
     Toggle("Analisar só as áreas desenhadas", i.isolateAreas,
-        "Escurece tudo que está fora das áreas. Combine com a escala \"Pelas áreas\" para usar todas as cores nelas.") { v ->
+        "Escurece tudo que está fora das áreas. Com a escala automática em \"Áreas marcadas\", todas as cores ficam nelas.") { v ->
         engine.edit { it.copy(isolateAreas = v, scaleMode = if (v) ScaleMode.AREAS else if (it.scaleMode == ScaleMode.AREAS) ScaleMode.AUTO else it.scaleMode) }
     }
     Title("Caça a pontos quentes")
@@ -280,7 +266,7 @@ fun MeasurePanel(engine: Engine, tool: Tool, onTool: (Tool) -> Unit) {
 @Composable
 fun FusionPanel(engine: Engine, requestCamera: () -> Unit) {
     val s = engine.settings
-    Title("Sobrepor a câmera do celular")
+    Title("Fusão com a câmera do celular")
     Chips(Fusion.entries, s.fusion, {
         when (it) { Fusion.OFF -> "Desligada"; Fusion.DETAIL -> "Detalhes"; Fusion.EDGES -> "Contornos"; Fusion.BLEND -> "Mistura"; Fusion.SPLIT -> "Cortina" }
     }) { requestCamera(); engine.update(s.copy(fusion = it)) }
@@ -325,11 +311,11 @@ fun FusionPanel(engine: Engine, requestCamera: () -> Unit) {
             Icon(Icons.Rounded.Flip, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Espelhar foto")
         }
         OutlinedButton({ set(dev.thermocam.app.core.Alignment()) }) {
-            Icon(Icons.Rounded.Refresh, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Zerar")
+            Icon(Icons.Rounded.Refresh, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Zerar alinhamento")
         }
     }
     Toggle("Usar a câmera frontal", s.frontCamera, "Ligue se a térmica estiver virada para o mesmo lado da câmera de selfie.") { engine.update(s.copy(frontCamera = it)) }
-    ResetTab("o modo e a intensidade") { engine.resetTab("Fusão restaurada. O alinhamento foi mantido; use Zerar para refazê-lo.") { engine.update(s.fusionTabDefaults()) } }
+    ResetTab("o modo e a intensidade") { engine.resetTab("Fusão restaurada. O alinhamento foi mantido; use Zerar alinhamento para refazê-lo.") { engine.update(s.fusionTabDefaults()) } }
     Section("Diagnóstico") {
         OutlinedButton({ engine.togglePairs() }, Modifier.fillMaxWidth()) {
             Text(if (engine.pairRecording) "Parar de gravar pares (${engine.pairs})" else "Gravar pares para análise")
@@ -338,40 +324,6 @@ fun FusionPanel(engine: Engine, requestCamera: () -> Unit) {
     }
 }
 
-internal class Preset(val name: String, val what: String, val apply: (Settings) -> Settings)
-
-/**
- * Um cenário define TUDO o que é próprio da situação: imagem inteira (paleta, contraste, escala, pontos quentes...),
- * material (emissividade), distância e os dois alarmes (ligados só se o cenário pedir). Assim nada de um cenário
- * anterior sobra no seguinte. Ficam fora o que é do ambiente ou da pessoa: temperatura refletida, umidade,
- * correção com termômetro, unidade, fusão, miras, alinhamento e resolução.
- */
-private fun scenario(
-    what: ImageOptions, emissivity: Double, distance: Double, alarmHigh: Float? = null, alarmLow: Float? = null,
-): (Settings) -> Settings = { s ->
-    s.copy(
-        image = what.copy(factor = s.image.factor),
-        env = s.env.copy(emissivity = emissivity, distanceM = distance),
-        alarmHigh = alarmHigh != null, alarmHighC = alarmHigh ?: s.alarmHighC,
-        alarmLow = alarmLow != null, alarmLowC = alarmLow ?: s.alarmLowC,
-    )
-}
-
-internal val PRESETS = listOf(
-    Preset("Geral", "Imagem bonita para o dia a dia, material 0,95, sem alarmes.",
-        scenario(ImageOptions(), 0.95, 0.9)),
-    Preset("Elétrica", "Quadros, tomadas e cabos: pontos quentes marcados, material 0,95, alarme em 60 °C.",
-        scenario(ImageOptions(palette = 0, contrast = Contrast.LINEAR, hotSpots = true, hotSpotDelta = 5f, minSpan = 8f), 0.95, 1.5, alarmHigh = 60f)),
-    Preset("Casa e umidade", "Infiltração e isolamento: sensível a diferenças pequenas, material 0,93, a 2 m.",
-        scenario(ImageOptions(palette = 6, contrast = Contrast.EQUALIZE, minSpan = 2f, temporal = 3), 0.93, 2.0)),
-    Preset("Procurar aparelhos", "Rastreadores, câmeras e fontes escondidas: marca o que esquenta um pouco, material 0,95.",
-        scenario(ImageOptions(palette = 7, contrast = Contrast.DETAIL, hotSpots = true, hotSpotDelta = 1f, minSpan = 3f, temporal = 3), 0.95, 1.0)),
-    Preset("Eletrônica", "Placas: perto (25 cm), material 0,91, escala larga.",
-        scenario(ImageOptions(palette = 3, contrast = Contrast.LINEAR, superRes = SuperRes.MULTIFRAME, minSpan = 5f), 0.91, 0.25)),
-    Preset("Pessoas e animais", "Corpo à vista: escala de 28 a 40 °C, pele (0,98), a 1,5 m e paleta de formas.",
-        scenario(ImageOptions(palette = 1, contrast = Contrast.DETAIL, detail = 0.6f, scaleMode = ScaleMode.MANUAL, manualLo = 28f, manualHi = 40f, temporal = 1), 0.98, 1.5)),
-)
-
 @Composable
 fun MorePanel(engine: Engine, requestCamera: () -> Unit, openCalibration: () -> Unit) {
     var reporting by remember { mutableStateOf(false) }
@@ -379,17 +331,18 @@ fun MorePanel(engine: Engine, requestCamera: () -> Unit, openCalibration: () -> 
     val s = engine.settings
     val i = s.image
     val out = engine.scene?.out
-    Section("Cenários prontos", startOpen = true) {
-        Hint("Ajusta imagem, escala, material, distância e alarmes de uma vez. Depois mostra o que mudou, e dá para desfazer.")
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (p in PRESETS) AssistChip({ engine.applyScenario(p.name, p.apply) }, { Text(p.name) })
+    Section("Cenários", startOpen = true) {
+        var choosing by remember { mutableStateOf(false) }
+        if (choosing) ScenarioSheet(engine) { choosing = false }
+        Hint("Um cenário ajusta imagem, escala, material, distância e alarmes de uma vez. Dá para desfazer.")
+        Button({ choosing = true }, Modifier.fillMaxWidth()) {
+            Icon(Icons.Rounded.Bookmarks, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Escolher cenário")
         }
         engine.scenarioSummary?.let { text ->
             Hint(text)
             TextButton({ engine.undoScenario() }) { Text("Desfazer cenário") }
         }
-    }
-    Section("Meus cenários") {
+        Title("Salvos por você")
         UserModes(engine)
     }
     Section("Imagem no tempo") {
@@ -415,7 +368,7 @@ fun MorePanel(engine: Engine, requestCamera: () -> Unit, openCalibration: () -> 
                 "%.1f".format(it) + if (i.flowView == FlowView.RATE) " °C/s" else " °C"
             }) { span -> engine.edit { it.copy(flowSpan = span) } }
         }
-        if (i.liveMode != LiveMode.NORMAL) TextButton({ engine.restartHold() }) { Text("Recomeçar a partir de agora") }
+        if (i.liveMode != LiveMode.NORMAL) TextButton({ engine.restartHold() }) { Text("Recomeçar agora") }
     }
     Section("Orientação") {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -423,7 +376,7 @@ fun MorePanel(engine: Engine, requestCamera: () -> Unit, openCalibration: () -> 
                 Icon(Icons.Rounded.RotateRight, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Girar 90°")
             }
             OutlinedButton({ engine.update(s.copy(mirror = !s.mirror)) }) {
-                Icon(Icons.Rounded.Flip, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (s.mirror) "Desespelhar" else "Espelhar")
+                Icon(Icons.Rounded.Flip, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (s.mirror) "Desfazer espelho" else "Espelhar")
             }
         }
     }
@@ -444,20 +397,20 @@ fun MorePanel(engine: Engine, requestCamera: () -> Unit, openCalibration: () -> 
                 Icon(Icons.Rounded.Download, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Exportar planilha")
             }
             OutlinedButton({ engine.clearTrend() }) {
-                Icon(Icons.Rounded.DeleteOutline, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Limpar")
+                Icon(Icons.Rounded.DeleteOutline, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Limpar gráfico")
             }
         }
     }
     Section("Ajustar com termômetro") {
         Hint("Um assistente com a imagem na tela e a área de medição marcada.")
         Button(openCalibration, Modifier.fillMaxWidth()) {
-            Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Abrir assistente de calibração")
+            Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Abrir assistente de ajuste")
         }
     }
     Section("Descobrir a emissividade") {
         EmissivityFinder(engine)
     }
-    Section("Captura automática de recordes") {
+    Section("Foto automática a cada recorde") {
         Hint("Tira uma foto ao começar e outra cada vez que a temperatura passar do recorde. Pode olhar a imagem inteira ou só as marcações.")
         val searching = engine.recordStatus != null
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -469,7 +422,7 @@ fun MorePanel(engine: Engine, requestCamera: () -> Unit, openCalibration: () -> 
             FilterChip(engine.settings.recordInShapes, { engine.update(engine.settings.copy(recordInShapes = true)) }, { Text("Só nas marcações") }, enabled = !searching)
         }
         Knob("Variação mínima", engine.settings.recordStep, 0.3f..10f, formatValue(engine.settings.recordStep, true, true, engine.settings.unit).removePrefix("+"),
-            "Quanto precisa superar o recorde para tirar outra. A leitura tem de se manter por 1 segundo; há no mínimo 5 segundos entre fotos e no máximo 50.") { v ->
+            "Quanto precisa superar o recorde para tirar outra. A leitura tem de se manter por 1 segundo; há no mínimo 5 segundos entre fotos, e a captura para ao chegar a 50 fotos.") { v ->
             engine.update(engine.settings.copy(recordStep = Math.round(v * 10) / 10f))
         }
         Button({ engine.toggleRecords() }, Modifier.fillMaxWidth(), enabled = engine.recordStatus != null || engine.source == Source.LIVE) {
@@ -477,26 +430,30 @@ fun MorePanel(engine: Engine, requestCamera: () -> Unit, openCalibration: () -> 
             Spacer(Modifier.width(8.dp))
             Text(if (engine.recordStatus != null) "Parar captura de recordes" else "Começar captura de recordes")
         }
+        if (engine.recordStatus == null && engine.source != Source.LIVE) Hint("Disponível só com a câmera ao vivo.")
     }
     Section("Vídeo radiométrico") {
         Hint("Guarda a temperatura de cada pixel: dá para tocar de novo, marcar pontos depois e exportar planilha. Fica na biblioteca (não é um MP4).")
-        Chips(listOf(5, 8, 25), engine.settings.rawFps, { "$it qps · ~${it * 3 / 2} MB/min" }) { engine.update(engine.settings.copy(rawFps = it)) }
+        Chips(listOf(5, 8, 25), engine.settings.rawFps, { "$it quadros/s · ~${it * 3 / 2} MB/min" }) { engine.update(engine.settings.copy(rawFps = it)) }
         Button({ engine.toggleRawVideo() }, Modifier.fillMaxWidth(), enabled = engine.rawStatus != null || engine.source == Source.LIVE) {
             Icon(if (engine.rawStatus != null) Icons.Rounded.Stop else Icons.Rounded.FiberManualRecord, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(if (engine.rawStatus != null) "Parar vídeo radiométrico" else "Gravar vídeo radiométrico")
         }
+        if (engine.rawStatus == null && engine.source != Source.LIVE) Hint("Disponível só com a câmera ao vivo.")
     }
     Section("Panorama") {
         Hint("Junta várias imagens numa só, maior. Mova devagar para o lado ou para cima, sem girar, numa cena com contornos. As emendas podem aparecer.")
         Button({ engine.startPanorama() }, Modifier.fillMaxWidth(), enabled = engine.panoramaStatus == null && engine.source == Source.LIVE) {
             Icon(Icons.Rounded.Panorama, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Começar panorama")
         }
+        if (engine.source != Source.LIVE) Hint("Disponível só com a câmera ao vivo.")
     }
     Section("Ferramentas") {
         Button({ reporting = true }, Modifier.fillMaxWidth(), enabled = engine.scene != null) {
             Icon(Icons.Rounded.PictureAsPdf, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Relatório PDF do que está na tela")
         }
+        if (engine.scene == null) Hint("Aparece quando houver uma imagem na tela.")
         Toggle("Guardar também a foto comum", engine.keepPhoto, "Cada foto térmica leva junto uma foto da câmera do celular, para lembrar o que era. A câmera do celular fica ligada enquanto isto estiver ativo.") { on ->
             if (on) requestCamera(); engine.keepVisiblePhoto(on)
         }

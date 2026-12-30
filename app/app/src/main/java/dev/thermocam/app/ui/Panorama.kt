@@ -26,7 +26,13 @@ import kotlin.math.roundToInt
 @Composable
 fun PanoramaPage(engine: Engine, capture: Capture, onBack: () -> Unit) = Page("Panorama", onBack) {
     val plane = remember(capture.id) { runCatching { readPlane(capture.panoramaFile) }.getOrNull() }
-    if (plane == null) { Hint("Não consegui abrir este panorama.", Modifier.padding(20.dp)); return@Page }
+    if (plane == null) {
+        Column(Modifier.padding(20.dp)) {
+            Hint("Este panorama não pôde ser lido. Apague-o na Biblioteca e faça outro.")
+            Button(onBack) { Text("Voltar à Biblioteca") }
+        }
+        return@Page
+    }
     val settings = engine.settings
     val colors = remember(capture.id, settings.image.palette, settings.image.invert) { colorize(plane, settings.image.palette, settings.image.invert) }
     val image = remember(colors) { colors.bitmap.asImageBitmap() }

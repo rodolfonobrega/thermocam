@@ -16,15 +16,15 @@ class ScenarioTest {
         println(text)
         assertTrue("alarme" in text && "pontos quentes ligados" in text && "contraste linear" in text)
         assertEquals(0.95, after.env.emissivity, 0.0); assertEquals(1.5, after.env.distanceM, 0.0)
-        assertTrue(after.alarmHigh && after.alarmHighC == 60f)
+        assertTrue(after.alarmHigh && after.alarmHighC == 70f)
     }
 
     @Test fun nothingLeftOverFromThePreviousScenario() {
         val electrical = scenario("Elétrica").apply(Settings())
-        val house = scenario("Casa e umidade").apply(electrical)
+        val house = scenario("Isolamento e frestas").apply(electrical)
         assertTrue(!house.alarmHigh && !house.alarmLow && !house.image.hotSpots)
         assertEquals(0.93, house.env.emissivity, 0.0); assertEquals(2.0, house.env.distanceM, 0.0)
-        val people = scenario("Pessoas e animais").apply(house)
+        val people = scenario("Pessoas").apply(house)
         assertEquals(0.98, people.env.emissivity, 0.0)
         val back = scenario("Geral").apply(people)
         assertEquals(ScaleMode.AUTO, back.image.scaleMode); assertEquals(0.95, back.env.emissivity, 0.0)
@@ -36,7 +36,7 @@ class ScenarioTest {
     }
 
     @Test fun peopleScenarioSetsScaleAndSkinTogether() {
-        val after = scenario("Pessoas e animais").apply(Settings())
+        val after = scenario("Pessoas").apply(Settings())
         assertEquals(ScaleMode.MANUAL, after.image.scaleMode)
         assertEquals(28f, after.image.manualLo, 0f); assertEquals(40f, after.image.manualHi, 0f)
         assertEquals(0.98, after.env.emissivity, 0.0)

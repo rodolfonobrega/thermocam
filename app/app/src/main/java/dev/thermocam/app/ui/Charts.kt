@@ -12,6 +12,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -23,8 +25,9 @@ fun LineChart(series: List<Series>, format: (Float) -> String, modifier: Modifie
     if (all.isEmpty()) return
     var lo = all.min()
     var hi = all.max()
+    val description = "Gráfico de ${series.joinToString { it.name }}. De ${format(lo)} a ${format(hi)}."
     if (hi - lo < 0.5f) { lo -= 0.25f; hi += 0.25f }
-    Column(modifier.clip(RoundedCornerShape(12.dp)).background(Card).padding(8.dp)) {
+    Column(modifier.clip(RoundedCornerShape(12.dp)).background(Card).padding(8.dp).semantics { contentDescription = description }) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (s in series) Text("● ${s.name}", color = s.color, fontSize = 11.sp)
         }

@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,13 +32,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.sp
 import dev.thermocam.app.*
 import dev.thermocam.app.core.*
 import kotlinx.coroutines.delay
 
 private enum class Tab(val label: String, val icon: ImageVector) {
-    IMAGE("Imagem", Icons.Rounded.Palette), SCALE("Escala", Icons.Rounded.Straighten), ISO("Faixa", Icons.Rounded.FilterAlt),
+    IMAGE("Imagem", Icons.Rounded.Palette), SCALE("Escala", Icons.Rounded.Straighten), ISO("Destacar", Icons.Rounded.FilterAlt),
     MEASURE("Medir", Icons.Rounded.SquareFoot), FUSION("Fusão", Icons.Rounded.Layers), MORE("Mais", Icons.Rounded.MoreHoriz),
 }
 
@@ -54,6 +56,8 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
     var selectedId by remember { mutableStateOf<Int?>(null) }
     var deltaPairIndex by remember { mutableStateOf(0) }
     var hideMenu by remember { mutableStateOf(false) }
+    // em pé os atalhos ficam recolhidos, para a imagem ocupar o máximo da tela
+    var quickOpen by remember { mutableStateOf(false) }
     var pair by remember { mutableStateOf<Pair<Capture, Capture>?>(null) }
     var wideView by remember { mutableStateOf<Capture?>(null) }
     LaunchedEffect(engine.shapes) {
@@ -72,8 +76,9 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
             Screen.MAIN -> BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                 val wide = maxWidth > maxHeight
                 val panelHeight = maxHeight * 0.38f
-                BackHandler(enabled = hideMenu || selectedId != null || tab != null || tool != Tool.MOVE || engine.source == Source.REVIEW) {
+                BackHandler(enabled = hideMenu || quickOpen || selectedId != null || tab != null || tool != Tool.MOVE || engine.source == Source.REVIEW) {
                     if (hideMenu) hideMenu = false
+                    else if (quickOpen) quickOpen = false
                     else if (selectedId != null) selectedId = null
                     else if (tab != null || tool != Tool.MOVE) { tab = null; tool = Tool.MOVE }
                     else engine.closeReview()
@@ -81,6 +86,7 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                 val selectTab: (Tab) -> Unit = { t ->
                     tab = if (tab == t) null else t
                     selectedId = null
+                    quickOpen = false
                     if (tab != Tab.MEASURE) tool = Tool.MOVE
                 }
 
@@ -98,11 +104,11 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(open.icon, null, tint = Accent, modifier = Modifier.size(18.dp))
-                            Text(open.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp).weight(1f))
-                            IconButton({ topic = "Aba ${open.label}"; screen = Screen.GUIDE }, Modifier.size(36.dp)) {
+                            Text(open.label, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp).weight(1f))
+                            IconButton({ topic = "Aba ${open.label}"; screen = Screen.GUIDE }, Modifier.size(48.dp)) {
                                 Icon(Icons.Rounded.HelpOutline, "Ajuda da aba", tint = Muted, modifier = Modifier.size(19.dp))
                             }
-                            IconButton({ tab = null; if (open != Tab.MEASURE) tool = Tool.MOVE }, Modifier.size(36.dp)) {
+                            IconButton({ tab = null; if (open != Tab.MEASURE) tool = Tool.MOVE }, Modifier.size(48.dp)) {
                                 Icon(Icons.Rounded.KeyboardArrowDown, "Fechar aba", tint = Muted, modifier = Modifier.size(22.dp))
                             }
                         }
@@ -149,28 +155,28 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                             val diff = representative(a) - representative(b)
                             Row(
                                 Modifier.align(Alignment.BottomStart).padding(8.dp)
-                                    .clip(RoundedCornerShape(14.dp)).background(Color(0xC8090B10))
-                                    .border(1.dp, Hairline, RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(14.dp)).background(Color(0xE6090B10))
+                                    .border(1.dp, Outline, RoundedCornerShape(14.dp))
                                     .clickable { deltaPairIndex++ }
                                     .padding(horizontal = 9.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Text("Δ ${a.first.title}−${b.first.title}:", fontSize = 11.sp, color = Accent, fontWeight = FontWeight.SemiBold)
+                                Text("Δ ${a.first.title}−${b.first.title}:", fontSize = 11.sp, color = Accent, fontWeight = FontWeight.Bold)
                                 Text(formatValue(diff, out.celsius, true, engine.settings.unit), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, style = tnumStyle())
                                 if (results.size > 2) Icon(Icons.Rounded.SwapHoriz, null, tint = Muted, modifier = Modifier.size(12.dp))
                             }
                         }
                         if (engine.scene != null) {
                             Box(
-                                Modifier.align(Alignment.TopEnd).padding(8.dp).size(34.dp).clip(CircleShape)
-                                    .background(Color(0xA8090B10)).border(1.dp, Hairline, CircleShape)
+                                Modifier.align(Alignment.TopEnd).padding(1.dp).size(48.dp).clip(CircleShape)
                                     .clickable {
                                         hideMenu = !hideMenu
                                         if (hideMenu) tab = null
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
+                                Box(Modifier.size(34.dp).background(Color(0xA8090B10), CircleShape).border(1.dp, Outline, CircleShape))
                                 Icon(
                                     if (hideMenu) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
                                     if (hideMenu) "Mostrar menu" else "Esconder menu",
@@ -180,11 +186,11 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                             }
                             if (hideMenu && !engine.stale) {
                                 Box(
-                                    Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp).size(44.dp).clip(CircleShape)
-                                        .background(Color(0xB8090B10)).border(1.5.dp, Color.White.copy(alpha = 0.6f), CircleShape)
+                                    Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).size(48.dp).clip(CircleShape)
                                         .clickable { engine.capture() },
                                     contentAlignment = Alignment.Center,
                                 ) {
+                                    Box(Modifier.size(44.dp).background(Color(0xB8090B10), CircleShape).border(1.5.dp, Color.White.copy(alpha = 0.6f), CircleShape))
                                     Icon(Icons.Rounded.PhotoCamera, "Tirar foto", tint = Color.White, modifier = Modifier.size(20.dp))
                                 }
                             }
@@ -192,10 +198,13 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                     }
                 }
 
-                val header: @Composable () -> Unit = { Header(engine, { screen = Screen.LIBRARY }, { topic = null; screen = Screen.GUIDE }, { screen = Screen.SETTINGS }) }
+                val header: @Composable () -> Unit = { Header(engine, wide, { screen = Screen.LIBRARY }, { topic = null; screen = Screen.GUIDE }, { screen = Screen.SETTINGS }) }
+                @Composable fun quickBar() = QuickBar(engine, tool, selectedId, { tool = it }, { selectedId = it }, actions.requestCamera)
                 // imagem com a escala onde a pessoa escolheu
                 @Composable fun stage(modifier: Modifier) {
-                    val position = engine.settings.scalePosition
+                    // deitado falta altura: a escala de baixo vai para o lado e a imagem ganha a tela toda
+                    val chosen = engine.settings.scalePosition
+                    val position = if (wide && chosen == ScalePosition.BOTTOM) ScalePosition.RIGHT else chosen
                     if (position == ScalePosition.BOTTOM) Column(modifier) { picture(Modifier.weight(1f).fillMaxWidth()); Legend(engine) }
                     else Row(modifier) {
                         if (position == ScalePosition.LEFT) SideLegend(engine)
@@ -222,14 +231,20 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                     }
                 } else Column(Modifier.fillMaxSize()) {
                     if (!hideMenu) header()
-                    Readouts(engine)
-                    stage(Modifier.weight(1f).fillMaxWidth())
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        stage(Modifier.fillMaxSize())
+                        if (quickOpen && !hideMenu && tab == null && tool == Tool.MOVE) Box(Modifier.align(Alignment.BottomCenter)) { quickBar() }
+                    }
                     PlaybackBar(engine)
                     if (!hideMenu) {
                         if (tab == null) {
                             SelectedShapeBar(engine, selectedId) { selectedId = null }
-                            QuickBar(engine, tool, selectedId, { tool = it }, { selectedId = it }, actions.requestCamera)
-                            if (engine.source == Source.REVIEW) ReviewBar(engine) else Shutter(engine)
+                            // com uma ferramenta ligada a barra sai de cima da imagem, onde se vai tocar
+                            if (tool != Tool.MOVE) quickBar()
+                            if (engine.source == Source.REVIEW) {
+                                QuickToggle(quickOpen, Modifier.align(Alignment.Start).padding(start = 12.dp)) { quickOpen = !quickOpen }
+                                ReviewBar(engine)
+                            } else Shutter(engine) { QuickToggle(quickOpen, Modifier) { quickOpen = !quickOpen } }
                         } else panel(Modifier.height(panelHeight).fillMaxWidth())
                         TabBar(tab, selectTab)
                     }
@@ -240,41 +255,53 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
     }
 }
 
+/** Mostra ou recolhe os atalhos sobre a imagem. */
 @Composable
-private fun Header(engine: Engine, library: () -> Unit, guide: () -> Unit, settings: () -> Unit) {
+private fun QuickToggle(open: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp).background(if (open) Accent.copy(alpha = 0.18f) else Panel, CircleShape)
+            .border(1.dp, if (open) Accent else Outline, CircleShape))
+        Icon(Icons.Rounded.Apps, if (open) "Fechar atalhos" else "Abrir atalhos", tint = if (open) Accent else Color.White,
+            modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun Header(engine: Engine, titled: Boolean, library: () -> Unit, guide: () -> Unit, settings: () -> Unit) {
     var editingEmissivity by remember { mutableStateOf(false) }
     if (editingEmissivity) EmissivitySheet(engine) { editingEmissivity = false }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 2.dp, bottom = 0.dp)) {
         val color = when (engine.source) { Source.LIVE -> Good; Source.FROZEN -> Cold; Source.REVIEW -> Accent; else -> Muted }
         Column(Modifier.weight(1f).padding(end = 6.dp)) {
-            Text("ThermoCam", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            if (titled) Text("ThermoCam", fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.size(6.dp).clip(CircleShape).background(color))
-                val extra = if (engine.source == Source.LIVE && engine.fps > 0) " · %.0f qps".format(engine.fps) else ""
+                val extra = if (engine.source == Source.LIVE && engine.fps > 0) " · %.0f quadros/s".format(engine.fps) else ""
                 // até duas linhas: os avisos de permissão e de falha precisam caber inteiros
                 Text(engine.status + extra, color = Muted, fontSize = 11.sp, lineHeight = 14.sp, style = tnumStyle(),
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier.clip(RoundedCornerShape(12.dp)).background(Card)
-                    .border(1.dp, Hairline, RoundedCornerShape(12.dp))
-                    .clickable { editingEmissivity = true }
-                    .padding(horizontal = 7.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text("ε", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Accent)
-                Text("%.2f".format(engine.activeEnvironment.emissivity), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White, style = tnumStyle())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable { editingEmissivity = true }, contentAlignment = Alignment.Center) {
+                Column(
+                    Modifier.clip(RoundedCornerShape(12.dp)).background(Card)
+                        .border(1.dp, Outline, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text("material", fontSize = 11.sp, lineHeight = 13.sp, color = Accent)
+                    Text("%.2f".format(engine.activeEnvironment.emissivity), fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, color = Color.White, style = tnumStyle())
+                }
             }
             @Composable fun navBtn(icon: ImageVector, label: String, onClick: () -> Unit) {
-                Box(
-                    Modifier.size(32.dp).clip(CircleShape).background(Panel)
-                        .border(1.dp, Hairline, CircleShape).clickable(onClick = onClick),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(icon, label, tint = Color.White, modifier = Modifier.size(17.dp))
+                Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.size(32.dp).background(Panel, CircleShape).border(1.dp, Outline, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(icon, label, tint = Color.White, modifier = Modifier.size(17.dp))
+                    }
                 }
             }
             navBtn(Icons.Rounded.PhotoLibrary, "Biblioteca", library)
@@ -295,17 +322,19 @@ private fun Readouts(engine: Engine) {
         @Composable fun card(label: String, icon: ImageVector, v: Float, color: Color, active: Boolean, onToggle: () -> Unit) {
             Row(
                 Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Panel)
-                    .border(1.dp, if (active) color.copy(alpha = 0.45f) else Hairline, RoundedCornerShape(12.dp))
-                    .clickable(onClick = onToggle).padding(vertical = 5.dp, horizontal = 6.dp),
+                    .border(1.dp, if (active) color.copy(alpha = 0.45f) else Outline, RoundedCornerShape(12.dp))
+                    .clickable(onClick = onToggle)
+                    .semantics { stateDescription = if (active) "ligada" else "desligada" }
+                    .padding(vertical = 5.dp, horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         Icon(icon, null, tint = if (active) color else Muted, modifier = Modifier.size(12.dp))
-                        Text(label, fontSize = 11.sp, color = Muted, maxLines = 1)
+                        Text(label, fontSize = 11.sp, color = if (active) Color.White else Muted, maxLines = 1)
                     }
-                    Text(out.measureText(v, unit), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, style = tnumStyle(), maxLines = 1)
+                    Text(out.measureText(v, unit), fontSize = 14.sp, fontWeight = FontWeight.Bold, style = tnumStyle(), maxLines = 1)
                 }
             }
         }
@@ -323,23 +352,22 @@ private fun Readouts(engine: Engine) {
 
 private fun scaleName(mode: ScaleMode, short: Boolean) = when (mode) {
     ScaleMode.AUTO -> if (short) "auto" else "automática"
-    ScaleMode.LOCKED -> if (short) "travada" else "travada"
-    ScaleMode.MANUAL -> if (short) "manual" else "manual"
-    ScaleMode.AREAS -> if (short) "áreas" else "pelas áreas"
-    ScaleMode.AROUND -> if (short) "centro" else "em volta do centro"
+    ScaleMode.LOCKED, ScaleMode.MANUAL -> "fixa"
+    ScaleMode.AREAS -> if (short) "áreas" else "auto: áreas"
+    ScaleMode.AROUND -> if (short) "centro" else "auto: centro"
 }
 
 private fun scaleIcon(mode: ScaleMode) = when (mode) {
     ScaleMode.AUTO -> Icons.Rounded.AutoAwesome
     ScaleMode.LOCKED -> Icons.Rounded.Lock
-    ScaleMode.MANUAL -> Icons.Rounded.Tune
+    ScaleMode.MANUAL -> Icons.Rounded.Lock
     ScaleMode.AREAS -> Icons.Rounded.CropFree
     ScaleMode.AROUND -> Icons.Rounded.CenterFocusWeak
 }
 
-/** Da automática, trava; de qualquer outra, volta para a automática. */
+/** Alterna entre fixa e automática. */
 private fun toggleLock(engine: Engine) =
-    engine.edit { it.copy(scaleMode = if (it.scaleMode == ScaleMode.AUTO) ScaleMode.LOCKED else ScaleMode.AUTO) }
+    engine.edit { it.copy(scaleMode = if (it.scaleMode == ScaleMode.LOCKED || it.scaleMode == ScaleMode.MANUAL) ScaleMode.AUTO else ScaleMode.LOCKED) }
 
 private fun draggedText(engine: Engine, d: ScaleDragging): String {
     val r = draggedRange(d.lo, d.hi, d.a, d.b) ?: return "arraste mais"
@@ -357,7 +385,7 @@ private fun SideLegend(engine: Engine) {
     editing?.let { ScaleEditor(engine, it) { editing = null } }
     Column(Modifier.width(56.dp).fillMaxHeight().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(out.limitLabel(true, out.measureText(out.scaleHi, unit), "\n"), fontSize = 11.sp, style = tnumStyle(), maxLines = 2, textAlign = TextAlign.Center,
-            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.HIGH }.padding(horizontal = 4.dp, vertical = 3.dp))
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.HIGH }.heightIn(min = 48.dp).wrapContentHeight().padding(horizontal = 4.dp, vertical = 3.dp))
         Canvas(Modifier.weight(1f).width(52.dp).padding(horizontal = 6.dp, vertical = 4.dp)
             .scaleGestures(engine, true, { dragging = it }) { editing = ScaleEdit.BOTH }) {
             val barWidth = size.width * 0.45f
@@ -380,19 +408,21 @@ private fun SideLegend(engine: Engine) {
             }
         }
         Text(out.limitLabel(false, out.measureText(out.scaleLo, unit), "\n"), fontSize = 11.sp, style = tnumStyle(), maxLines = 2, textAlign = TextAlign.Center,
-            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.LOW }.padding(horizontal = 4.dp, vertical = 3.dp))
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.LOW }.heightIn(min = 48.dp).wrapContentHeight().padding(horizontal = 4.dp, vertical = 3.dp))
         val mode = engine.settings.image.scaleMode
         val locked = mode != ScaleMode.AUTO
-        Row(
-            Modifier.clip(RoundedCornerShape(8.dp)).background(if (locked) Accent.copy(alpha = 0.14f) else Panel)
-                .border(1.dp, if (locked) Accent.copy(alpha = 0.45f) else Hairline, RoundedCornerShape(8.dp))
-                .clickable { toggleLock(engine) }.padding(horizontal = 5.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            if (dragging == null) Icon(scaleIcon(mode), null, tint = if (locked) Accent else Muted, modifier = Modifier.size(11.dp))
-            Text(dragging?.let { draggedText(engine, it) } ?: scaleName(mode, true), fontSize = 11.sp,
-                color = if (dragging != null) Color.White else if (locked) Accent else Muted, maxLines = 2, textAlign = TextAlign.Center)
+        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { toggleLock(engine) }, contentAlignment = Alignment.Center) {
+            Row(
+                Modifier.clip(RoundedCornerShape(8.dp)).background(if (locked) Accent.copy(alpha = 0.14f) else Panel)
+                    .border(1.dp, if (locked) Accent.copy(alpha = 0.45f) else Outline, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 5.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                if (dragging == null) Icon(scaleIcon(mode), null, tint = if (locked) Accent else Muted, modifier = Modifier.size(11.dp))
+                Text(dragging?.let { draggedText(engine, it) } ?: scaleName(mode, true), fontSize = 11.sp,
+                    color = if (dragging != null) Color.White else if (locked) Accent else Muted, maxLines = 2, textAlign = TextAlign.Center)
+            }
         }
     }
 }
@@ -424,40 +454,44 @@ private fun Legend(engine: Engine) {
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(out.limitLabel(false, out.measureText(out.scaleLo, unit)), fontSize = 11.sp, style = tnumStyle(),
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.LOW }.padding(vertical = 1.dp))
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.LOW }.heightIn(min = 48.dp).wrapContentHeight().padding(vertical = 1.dp))
             val mode = engine.settings.image.scaleMode
             val locked = mode != ScaleMode.AUTO
-            Row(
-                Modifier.clip(RoundedCornerShape(10.dp)).background(if (locked) Accent.copy(alpha = 0.14f) else Panel)
-                    .border(1.dp, if (locked) Accent.copy(alpha = 0.45f) else Hairline, RoundedCornerShape(10.dp))
-                    .clickable { toggleLock(engine) }.padding(horizontal = 8.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (dragging == null) Icon(scaleIcon(mode), null, tint = if (locked) Accent else Muted, modifier = Modifier.size(11.dp))
-                Text(
-                    dragging?.let { draggedText(engine, it) } ?: scaleName(mode, false),
-                    fontSize = 11.sp, color = if (dragging != null) Color.White else if (locked) Accent else Muted,
-                )
+            Box(Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clickable { toggleLock(engine) }, contentAlignment = Alignment.Center) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(10.dp)).background(if (locked) Accent.copy(alpha = 0.14f) else Panel)
+                        .border(1.dp, if (locked) Accent.copy(alpha = 0.45f) else Outline, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (dragging == null) Icon(scaleIcon(mode), null, tint = if (locked) Accent else Muted, modifier = Modifier.size(11.dp))
+                    Text(
+                        dragging?.let { draggedText(engine, it) } ?: scaleName(mode, false),
+                        fontSize = 11.sp, color = if (dragging != null) Color.White else if (locked) Accent else Muted,
+                    )
+                }
             }
             Text(out.limitLabel(true, out.measureText(out.scaleHi, unit)), fontSize = 11.sp, style = tnumStyle(), textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.HIGH }.padding(vertical = 1.dp))
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).clickable { editing = ScaleEdit.HIGH }.heightIn(min = 48.dp).wrapContentHeight().padding(vertical = 1.dp))
         }
     }
 }
 
 @Composable
-private fun Shutter(engine: Engine) {
+private fun Shutter(engine: Engine, leading: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        leading?.invoke()
         val stopped = engine.source == Source.FROZEN
         val review = engine.source == Source.REVIEW
         val freezeEnabled = engine.source != Source.DEMO && engine.source != Source.NONE
         Box(
-            Modifier.size(44.dp).clip(CircleShape).background(if (stopped) Cold.copy(alpha = 0.18f) else Panel)
-                .border(1.dp, if (stopped) Cold.copy(alpha = 0.6f) else Hairline, CircleShape)
-                .clickable(enabled = freezeEnabled) { engine.toggleFreeze() },
+            Modifier.size(48.dp).clip(CircleShape)
+                .clickable { if (freezeEnabled) engine.toggleFreeze() else engine.message = "Congelar precisa da câmera ligada." },
             contentAlignment = Alignment.Center,
         ) {
+            Box(Modifier.size(44.dp).background(if (stopped) Cold.copy(alpha = 0.18f) else Panel, CircleShape)
+                .border(1.dp, if (stopped) Cold.copy(alpha = 0.6f) else Outline, CircleShape))
             Icon(
                 if (review) Icons.Rounded.Close else if (stopped) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
                 if (review) "Fechar captura" else if (stopped) "Voltar ao vivo" else "Congelar",
@@ -467,7 +501,7 @@ private fun Shutter(engine: Engine) {
         }
         Box(
             Modifier.alpha(if (engine.stale) 0.35f else 1f).size(56.dp).clip(CircleShape)
-                .border(3.dp, if (engine.scene == null) Hairline else Color.White, CircleShape)
+                .border(3.dp, if (engine.scene == null) Outline else Color.White, CircleShape)
                 .padding(5.dp).clip(CircleShape)
                 .background(if (engine.scene == null) Muted.copy(alpha = 0.35f) else Color.White)
                 .clickable(enabled = engine.scene != null && !engine.stale) { engine.capture() }
@@ -475,12 +509,13 @@ private fun Shutter(engine: Engine) {
         )
         val recording = engine.recordingSeconds >= 0
         val recordEnabled = recording || engine.source == Source.LIVE
+        // sem câmera ao vivo o próprio toggleRecording() explica o motivo
         Box(
-            Modifier.size(44.dp).clip(CircleShape).background(if (recording) DangerSurface else Panel)
-                .border(1.dp, if (recording) Hot else Hairline, CircleShape)
-                .clickable(enabled = recordEnabled) { engine.toggleRecording() },
+            Modifier.size(48.dp).clip(CircleShape).clickable { engine.toggleRecording() },
             contentAlignment = Alignment.Center,
         ) {
+            Box(Modifier.size(44.dp).background(if (recording) DangerSurface else Panel, CircleShape)
+                .border(1.dp, if (recording) Hot else Outline, CircleShape))
             Icon(
                 if (recording) Icons.Rounded.Stop else Icons.Rounded.Videocam,
                 if (recording) "Parar vídeo" else "Gravar vídeo",
@@ -488,6 +523,7 @@ private fun Shutter(engine: Engine) {
                 modifier = Modifier.size(20.dp),
             )
         }
+        if (leading != null) Spacer(Modifier.size(48.dp))
     }
 }
 
@@ -495,12 +531,13 @@ private fun Shutter(engine: Engine) {
 private fun TabBar(selected: Tab?, onSelect: (Tab) -> Unit) {
     Column(Modifier.fillMaxWidth().background(Panel)) {
         HorizontalDivider(color = Hairline)
-        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Row(Modifier.fillMaxWidth()) {
             for (t in Tab.entries) {
                 val active = selected == t
                 Column(
-                    Modifier.weight(1f).clickable { onSelect(t) }.padding(vertical = 1.dp),
+                    Modifier.weight(1f).clickable { onSelect(t) }.heightIn(min = 48.dp).padding(vertical = 1.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                 ) {
                     Box(
                         Modifier.clip(RoundedCornerShape(10.dp))
@@ -510,8 +547,9 @@ private fun TabBar(selected: Tab?, onSelect: (Tab) -> Unit) {
                     ) {
                         Icon(t.icon, t.label, tint = if (active) Accent else Muted, modifier = Modifier.size(19.dp))
                     }
-                    Text(t.label, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (active) Accent else Muted)
+                    // com a fonte grande a palavra passa um pouco da coluna em vez de quebrar no meio
+                    Text(t.label, fontSize = with(LocalDensity.current) { (11 * minOf(fontScale, 1.3f) / fontScale).sp }, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                        color = if (active) Accent else Muted, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
                 }
             }
         }
@@ -520,6 +558,15 @@ private fun TabBar(selected: Tab?, onSelect: (Tab) -> Unit) {
 
 @Composable
 private fun Banners(engine: Engine, reconnect: () -> Unit, modifier: Modifier) {
+    var discarding by remember { mutableStateOf(false) }
+    if (engine.panoramaStatus == null) discarding = false
+    if (discarding) AlertDialog(
+        onDismissRequest = { discarding = false },
+        title = { Text("Descartar o panorama?") },
+        text = { Text("As fotos deste panorama serão perdidas.") },
+        confirmButton = { TextButton({ discarding = false; engine.cancelPanorama() }) { Text("Descartar") } },
+        dismissButton = { TextButton({ discarding = false }) { Text("Continuar") } },
+    )
     Column(modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         @Composable fun pill(text: String, icon: ImageVector?, color: Color, onClick: (() -> Unit)? = null) {
             Row(
@@ -540,15 +587,16 @@ private fun Banners(engine: Engine, reconnect: () -> Unit, modifier: Modifier) {
         }
         engine.alarm?.takeIf { engine.source == Source.LIVE }?.let { pill(it, Icons.Rounded.Warning, Color(0xDDC62828)) }
         if (engine.recordingSeconds >= 0) pill("GRAVANDO %d:%02d".format(engine.recordingSeconds / 60, engine.recordingSeconds % 60),
-            Icons.Rounded.FiberManualRecord, Color(0xCCC62828))
-        engine.rawStatus?.let { pill("RADIOMÉTRICO $it · toque para parar", Icons.Rounded.FiberManualRecord, Color(0xCCC62828)) { engine.stopRawVideo() } }
+            Icons.Rounded.FiberManualRecord, Color(0xF0C62828))
+        engine.rawStatus?.let { pill("RADIOMÉTRICO $it · toque para parar", Icons.Rounded.FiberManualRecord, Color(0xF0C62828)) { engine.stopRawVideo() } }
         engine.recordStatus?.let { pill("Recordes: $it · toque para parar", Icons.Rounded.TrackChanges, Color(0xE01A202E)) { engine.stopRecords() } }
         if (engine.rangeShot) pill("Esperando a faixa · toque para cancelar", Icons.Rounded.TrackChanges, Color(0xE01A202E)) { engine.armRange(false) }
         engine.panoramaStatus?.let { status ->
             pill(status, Icons.Rounded.Panorama, Color(0xE01A202E))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button({ engine.finishPanorama() }) { Text("Concluir") }
-                FilledTonalButton({ engine.cancelPanorama() }) { Text("Cancelar") }
+                // antes da primeira imagem não há o que perder
+                FilledTonalButton({ if ("segure firme" in status) engine.cancelPanorama() else discarding = true }) { Text("Cancelar") }
             }
         }
         engine.scene?.out?.note?.let { pill(it, Icons.Rounded.Info, Color(0xCC6D4C00)) }
@@ -566,15 +614,17 @@ private fun Banners(engine: Engine, reconnect: () -> Unit, modifier: Modifier) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 @Composable fun modePill(text: String, onClose: () -> Unit) {
-                    Row(
-                        Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xD8121620))
-                            .border(1.dp, Accent.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-                            .clickable(onClick = onClose).padding(horizontal = 9.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(text, fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Medium)
-                        Icon(Icons.Rounded.Close, "Desligar $text", tint = Accent, modifier = Modifier.size(13.dp))
+                    Box(Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+                        Row(
+                            Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xD8121620))
+                                .border(1.dp, Accent.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(text, fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Normal)
+                            Icon(Icons.Rounded.Close, "Desligar $text", tint = Accent, modifier = Modifier.size(13.dp))
+                        }
                     }
                 }
                 if (areaFocus) modePill("Só nas áreas") { engine.toggleAreaFocus() }
@@ -590,16 +640,15 @@ private fun Banners(engine: Engine, reconnect: () -> Unit, modifier: Modifier) {
                     Row(
                         Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xD8121620))
                             .border(1.dp, Accent.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                            .padding(start = 9.dp, end = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text(label, fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Medium)
-                        Box(Modifier.size(32.dp).clip(CircleShape).clickable { engine.restartHold() }, contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Refresh, "Reiniciar", tint = Color.White, modifier = Modifier.size(18.dp))
+                        Text(label, fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Normal)
+                        Box(Modifier.size(48.dp).clip(CircleShape).clickable { engine.restartHold() }, contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Refresh, "Reiniciar retenção", tint = Color.White, modifier = Modifier.size(18.dp))
                         }
-                        Box(Modifier.size(32.dp).clip(CircleShape).clickable { engine.setLiveMode(LiveMode.NORMAL) }, contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Close, "Sair de $label", tint = Accent, modifier = Modifier.size(18.dp))
+                        Box(Modifier.size(48.dp).clip(CircleShape).clickable { engine.setLiveMode(LiveMode.NORMAL) }, contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Close, "Desligar $label", tint = Accent, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -643,8 +692,10 @@ private fun Empty(engine: Engine, actions: Actions, modifier: Modifier) {
             Icon(Icons.Rounded.Thermostat, null, tint = Accent, modifier = Modifier.size(44.dp))
         }
         Text(engine.status, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 14.dp))
-        Button(actions.connect) {
-            Icon(Icons.Rounded.Usb, null, Modifier.size(18.dp))
+        val connecting = engine.status == "Conectando…"
+        Button(actions.connect, enabled = !connecting) {
+            if (connecting) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            else Icon(Icons.Rounded.Usb, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text("Conectar câmera")
         }
@@ -664,7 +715,7 @@ private fun Toasts(engine: Engine) {
     Box(Modifier.fillMaxSize().safeDrawingPadding().padding(top = if (engine.stale) 210.dp else 140.dp, start = 20.dp, end = 20.dp), contentAlignment = Alignment.TopCenter) {
         Row(
             Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xF21A202E))
-                .border(1.dp, Hairline, RoundedCornerShape(14.dp))
+                .border(1.dp, Outline, RoundedCornerShape(14.dp))
                 .clickable { engine.message = null; engine.clearUndo() }
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,

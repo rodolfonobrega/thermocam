@@ -1,7 +1,6 @@
 package dev.thermocam.app.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -20,15 +19,18 @@ import dev.thermocam.app.*
 import dev.thermocam.app.core.*
 
 @Composable
-fun TextDialog(title: String, initial: String, onDismiss: () -> Unit, lines: Int = 1, onValue: (String) -> Unit) {
+fun TextDialog(title: String, initial: String, onDismiss: () -> Unit, lines: Int = 1, required: Boolean = false, onValue: (String) -> Unit) {
     var text by remember { mutableStateOf(initial) }
+    val missing = required && text.isBlank()
     AlertDialog(onDismissRequest = onDismiss, title = { Text(title) },
-        text = { OutlinedTextField(text, { text = it.take(if (lines > 1) 600 else 40) }, singleLine = lines == 1, minLines = lines) },
-        confirmButton = { TextButton({ onValue(text.trim()); onDismiss() }) { Text("Salvar") } },
+        text = { OutlinedTextField(text, { text = it.take(if (lines > 1) 600 else 40) }, singleLine = lines == 1, minLines = lines,
+            supportingText = if (missing) ({ Text("Digite um nome para o cenário.") }) else null) },
+        confirmButton = { TextButton({ onValue(text.trim()); onDismiss() }, enabled = !missing) { Text("Salvar") } },
         dismissButton = { TextButton(onDismiss) { Text("Cancelar") } })
 }
 
 /** Condensação e mofo, a partir do ar do cômodo medido num higrômetro. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DewSection(engine: Engine) {
     val s = engine.settings
@@ -36,9 +38,9 @@ fun DewSection(engine: Engine) {
     var typingHumidity by remember { mutableStateOf(false) }
     Title("Condensação e mofo")
     Hint("Informe o ar do cômodo, lido num termômetro com medidor de umidade. O app não consegue medir isso sozinho.")
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton({ typing = true }) { Text("Ar: " + (s.roomTempC?.let { formatValue(it, true, false, s.unit) } ?: "informar")) }
-        OutlinedButton({ typingHumidity = true }) { Text("Umidade: " + (s.roomHumidity?.let { "$it%" } ?: "informar")) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton({ typing = true }) { Text("Ar do cômodo: " + (s.roomTempC?.let { formatValue(it, true, false, s.unit) } ?: "informar")) }
+        OutlinedButton({ typingHumidity = true }) { Text("Umidade do cômodo: " + (s.roomHumidity?.let { "$it%" } ?: "informar")) }
     }
     if (typing) NumberDialog("Temperatura do ar (${s.unit.symbol})", toUnit(s.roomTempC ?: 22f, s.unit), { typing = false }) { v ->
         engine.update(engine.settings.copy(roomTempC = fromUnit(v, s.unit).coerceIn(-30f, 60f)))
@@ -68,10 +70,10 @@ fun UserModes(engine: Engine) {
     Hint("Guarda a imagem, a escala, o material e os alarmes de agora com um nome, para voltar depois com um toque.")
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (m in engine.modes) InputChip(false, { engine.useMode(m) }, { Text(m.name) },
-            trailingIcon = { Icon(Icons.Rounded.Close, "Apagar cenário", tint = Muted, modifier = Modifier.size(16.dp).clickable { removing = m }) })
+            trailingIcon = { IconButton({ removing = m }, Modifier.size(48.dp)) { Icon(Icons.Rounded.Close, "Apagar cenário", tint = Muted, modifier = Modifier.size(16.dp)) } })
         AssistChip({ naming = true }, { Text("Salvar atual") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(16.dp)) })
     }
-    if (naming) TextDialog("Nome do cenário", "", { naming = false }) { if (it.isNotEmpty()) engine.saveMode(it) }
+    if (naming) TextDialog("Nome do cenário", "", { naming = false }, required = true) { if (it.isNotEmpty()) engine.saveMode(it) }
     removing?.let { m ->
         AlertDialog(onDismissRequest = { removing = null }, title = { Text("Apagar o cenário ${m.name}?") },
             confirmButton = { TextButton({ engine.deleteMode(m); removing = null }) { Text("Apagar cenário") } },

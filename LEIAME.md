@@ -24,7 +24,7 @@ O guia completo fica dentro do app, no botão **?** do alto. O essencial:
     gradle --no-daemon testDebugUnitTest assembleRelease
     adb install -r app/build/outputs/apk/release/app-release.apk
 
-A versão "release" é assinada com a chave de depuração deste PC (uso pessoal).
+A versão "release" é assinada com a chave de depuração de quem compila (uso pessoal). No GitHub (Actions → CI → Run workflow), a chave vem do secret `KEYSTORE_B64` e o APK fica nos artefatos da execução.
 
 ## Pendências (dependem de você)
 - Conferir a temperatura com água com gelo e água quente contra um termômetro (aba Mais > Abrir assistente de calibração).

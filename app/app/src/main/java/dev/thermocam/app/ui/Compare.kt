@@ -74,7 +74,13 @@ fun ComparePage(engine: Engine, a: Capture, b: Capture, onBack: () -> Unit) = Pa
         failed = result == null
     }
     val c = result
-    if (c == null) { Hint(if (failed) "Não consegui comparar: uma das capturas não tem temperatura." else "Comparando…", Modifier.padding(20.dp)); return@Page }
+    if (c == null) {
+        Column(Modifier.padding(20.dp)) {
+            Hint(if (failed) "Não dá para comparar: uma destas fotos não tem temperatura. Volte à Biblioteca e escolha fotos em °C." else "Comparando…")
+            if (failed) Button(onBack) { Text("Voltar à Biblioteca") }
+        }
+        return@Page
+    }
     val unit = engine.settings.unit
     val quarter = engine.quarter
     fun v(x: Float) = formatValue(x, true, false, unit)

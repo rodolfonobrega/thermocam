@@ -53,7 +53,7 @@ fun CalibrationPage(engine: Engine, onBack: () -> Unit) = Page("Calibrar com ter
                     }
                 }
             }
-            Text("Correção atual: × %.4f  %+.2f °C".format(env.gain, env.offsetC), fontSize = 12.sp, style = tnumStyle(), modifier = Modifier.padding(top = 8.dp))
+            Text("Ajuste atual: %+.2f °C (fator %.4f)".format(env.offsetC, env.gain), fontSize = 12.sp, style = tnumStyle(), modifier = Modifier.padding(top = 8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton({ engine.clearReference(); captured = null }) { Text("Zerar correção") }
                 OutlinedButton(onBack) { Text("Concluir") }
