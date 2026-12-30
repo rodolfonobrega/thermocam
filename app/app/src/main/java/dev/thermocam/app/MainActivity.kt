@@ -63,7 +63,11 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 30) orientation()
         setContent {
             App(engine, Actions(
-                connect = { asked = false; askAndConnect() },
+                connect = {
+                    asked = false
+                    if (engine.device() == null && engine.source == Source.NONE) engine.message = "Nenhuma câmera encontrada. Plugue e tente de novo."
+                    askAndConnect()
+                },
                 requestCamera = { if (!hasCamera()) cameraPermission.launch(Manifest.permission.CAMERA) },
             ))
         }

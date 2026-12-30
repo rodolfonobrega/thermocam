@@ -4,7 +4,7 @@ App Android próprio para a câmera térmica USB (UVC, 14260:258), no lugar do T
 Sem bibliotecas do fabricante e sem permissão de internet. A única gravação na câmera é a da calibração
 automática, e só depois que você tocar no atalho dela.
 
-- Versão atual: 1.1.1. O APK está nas [releases do GitHub](https://github.com/rodolfonobrega/thermocam/releases); o histórico do código fica no git.
+- Versão atual: 1.2.0. O APK está nas [releases do GitHub](https://github.com/rodolfonobrega/thermocam/releases); o histórico do código fica no git.
 - `app/` — código (Kotlin + Jetpack Compose)
 - `analysis/` — engenharia reversa e validação da temperatura (`temperatura.md`)
 - `app-teste/` — app de diagnóstico do início do projeto; desinstalado do celular (arquivos dele em `analysis/teste-app-dados-final/`)
@@ -15,8 +15,8 @@ O guia completo fica dentro do app, no botão **?** do alto. O essencial:
 - Plugue a câmera e aceite as permissões. A mira vermelha é o ponto mais quente, a azul o mais frio, a branca o centro. Elas sempre mostram as temperaturas reais da imagem.
 - A escala muda só as cores. **▲** ou **▼** na barra avisam que há temperatura acima ou abaixo dela.
 - **Escala automática** inclui até pontos isolados. **Travada** congela os limites e o contraste, para comparar cenas.
-- Para ignorar um objeto quente ou frio, use **Analisar só na área** e desenhe a região.
-- **Fluxo de ar** (Modos e Tempo): câmera fixa diante de um pano úmido, ventilador desligado durante os 3 s de referência, ligue quando aparecer o aviso. Mostra o resfriamento da superfície; não mede a velocidade nem a direção do vento.
+- Para ignorar um objeto quente ou frio, use o atalho **Só área** e desenhe a região.
+- **Fluxo de ar** (atalho Cenários): câmera fixa diante de um pano úmido, ventilador desligado durante os 3 s de referência, ligue quando aparecer o aviso. Mostra o resfriamento da superfície; não mede a velocidade nem a direção do vento.
 
 ## Compilar e instalar
     cd app
@@ -36,6 +36,20 @@ A versão "release" é assinada com a chave de depuração deste PC (uso pessoal
 - Validar com a câmera física: Fluxo de Ar, escala automática com ponto quente pequeno, trava de escala com o fundo mudando e as setas ▲/▼.
 
 - A importação de fotos do app antigo foi retirada; o app traz só a calibração da câmera EA6311888.
+
+## Novo na 1.2.0
+Revisão de interface.
+
+- Se a câmera se desconecta, a imagem escurece, um aviso diz que ela é antiga, e foto e relatório ficam bloqueados até reconectar.
+- Há **Desfazer** ao apagar marcações pela aba Medir, zerar a correção do termômetro, limpar o gráfico, substituir um cenário e restaurar uma aba.
+- Os atalhos abaixo da imagem e os cartões de máxima, centro e mínima têm nome.
+- Segurar uma marcação agora a seleciona (antes apagava).
+- Contorno mais visível em chaves, campos e filtros; menos tamanhos de letra, nenhum abaixo de 11.
+- O alarme de uma marcação não aceita mais um valor que não é número como "sem alarme".
+- A aba Mais abre e fecha por seções.
+- Com o celular deitado, os atalhos ficam numa linha que rola de lado, e o disparador e as abas não saem mais da tela.
+- Abertura mínima da escala passou de 3 °C para 5 °C, para a imagem não ficar confusa em cena quase toda na mesma temperatura. Quem já usava o app mantém o valor salvo: mude em Escala, ou toque em "Restaurar a escala ao padrão".
+- "Salvar" grava na galeria e "Enviar" compartilha, em todas as telas.
 
 ## Novo na 1.1.1
 - O app abre sempre em escala automática quando ficou travada (a manual continua salva).

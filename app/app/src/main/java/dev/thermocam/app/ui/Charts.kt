@@ -28,7 +28,7 @@ fun LineChart(series: List<Series>, format: (Float) -> String, modifier: Modifie
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (s in series) Text("● ${s.name}", color = s.color, fontSize = 11.sp)
         }
-        Text(format(hi), color = Muted, fontSize = 10.sp)
+        Text(format(hi), color = Muted, fontSize = 11.sp)
         Canvas(Modifier.fillMaxWidth().height(90.dp)) {
             for (k in 0..2) drawLine(Color(0x22FFFFFF), Offset(0f, size.height * k / 2f), Offset(size.width, size.height * k / 2f))
             for (s in series) {
@@ -43,6 +43,6 @@ fun LineChart(series: List<Series>, format: (Float) -> String, modifier: Modifie
                 drawPath(path, s.color, style = Stroke(2.dp.toPx()))
             }
         }
-        Text(format(lo), color = Muted, fontSize = 10.sp)
+        Text(format(lo), color = Muted, fontSize = 11.sp)
     }
 }

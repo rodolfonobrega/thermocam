@@ -128,7 +128,16 @@ fun ThermalSurface(
                 var held = false
                 var upTime = down.uptimeMillis
                 while (true) {
-                    val event = awaitPointerEvent()
+                    // com o dedo parado não chega evento: o tempo de segurar precisa de um relógio
+                    val event = if (currentTool == Tool.MOVE && grabbed != null && !held && !pinching && travelled <= 10f * density) {
+                        withTimeoutOrNull(maxOf(1L, 600L - (upTime - down.uptimeMillis))) { awaitPointerEvent() } ?: run {
+                            held = true; loupe = null
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            // segurar só seleciona: apagar fica na barra que abre, e dá para arrastar em seguida
+                            select(grabbed.id)
+                            null
+                        } ?: continue
+                    } else awaitPointerEvent()
                     val pressed = event.changes.filter { it.pressed }
                     upTime = event.changes.first().uptimeMillis
                     if (pressed.size >= 2) {
@@ -148,13 +157,6 @@ fun ThermalSurface(
                     travelled += abs(delta.x) + abs(delta.y)
                     val here = sensor(c.position)
                     val moved = travelled > 10f * density
-                    if (!moved && !held && grabbed != null && c.uptimeMillis - down.uptimeMillis > 600) {
-                        held = true; loupe = null
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        if (currentSelected == grabbed.id) select(null)
-                        engine.deleteShapes(engine.shapes.filter { it.id != grabbed.id }, "Marcação apagada")
-                    }
-                    if (held) continue
                     when (currentTool) {
                         Tool.MOVE -> if (grabbed != null) {
                             if (moved) {

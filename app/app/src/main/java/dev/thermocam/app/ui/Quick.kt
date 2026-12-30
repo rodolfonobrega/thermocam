@@ -38,8 +38,9 @@ import kotlin.math.abs
 import kotlin.math.floor
 
 /** Atalhos agrupados da tela principal: medir, focar área, paleta, camadas, modos/tempo, recordes, calibração e apagar. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Unit, onSelect: (Int?) -> Unit, requestCamera: () -> Unit) {
+fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Unit, onSelect: (Int?) -> Unit, requestCamera: () -> Unit, oneLine: Boolean = false) {
     if (engine.scene == null) return
     val s = engine.settings
     var measureMenu by remember { mutableStateOf(false) }
@@ -61,7 +62,7 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.DeleteOutline, "Modo apagar", tint = Hot, modifier = Modifier.size(18.dp))
-                Text("Toque na imagem ou abaixo", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White, modifier = Modifier.weight(1f))
+                Text("Toque no que quer apagar", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White, modifier = Modifier.weight(1f))
                 if (engine.shapes.isNotEmpty()) {
                     Row(
                         Modifier.clip(RoundedCornerShape(10.dp)).background(Hot.copy(alpha = 0.18f))
@@ -74,8 +75,8 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Icon(Icons.Rounded.DeleteSweep, "Limpar tudo", tint = Hot, modifier = Modifier.size(15.dp))
-                        Text("Limpar (${engine.shapes.size})", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Hot, style = tnumStyle())
+                        Icon(Icons.Rounded.DeleteSweep, null, tint = Hot, modifier = Modifier.size(15.dp))
+                        Text("Apagar todas", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Hot, style = tnumStyle())
                     }
                 }
                 Row(
@@ -85,8 +86,8 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Icon(Icons.Rounded.Check, "Concluir", tint = Color.White, modifier = Modifier.size(15.dp))
-                    Text("OK", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(15.dp))
+                    Text("Concluir", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 }
             }
             if (engine.shapes.isNotEmpty()) {
@@ -127,37 +128,33 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
     @Composable
     fun iconToggle(
         icon: ImageVector,
+        label: String,
         description: String,
         active: Boolean,
         badge: String? = null,
         tint: Color = if (active) Accent else Muted,
         onClick: () -> Unit,
     ) {
-        Box(
-            Modifier.clip(RoundedCornerShape(10.dp))
+        Column(
+            Modifier.widthIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
                 .background(if (active) tint.copy(alpha = 0.18f) else Card)
                 .border(1.dp, if (active) tint.copy(alpha = 0.6f) else Hairline, RoundedCornerShape(10.dp))
-                .clickable(onClick = onClick).padding(horizontal = 9.dp, vertical = 6.dp),
-            contentAlignment = Alignment.Center,
+                .clickable(onClickLabel = description, onClick = onClick).padding(horizontal = 4.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(Modifier.height(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 Icon(icon, description, tint = tint, modifier = Modifier.size(18.dp))
                 if (badge != null) Text(badge, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tint, style = tnumStyle())
             }
+            Text(label, fontSize = 11.sp, color = if (active) tint else Color.White, maxLines = 1)
         }
     }
 
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(16.dp)).background(Panel)
-            .border(1.dp, Hairline, RoundedCornerShape(16.dp))
-            .padding(horizontal = 4.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val items: @Composable () -> Unit = {
         Box {
             iconToggle(
                 if (drawingActive) tool.icon else Icons.Rounded.AddCircleOutline,
+                if (drawingActive) "Sair" else "Medir",
                 if (drawingActive) "Sair de ${tool.label}" else "Medir",
                 drawingActive,
                 tint = if (drawingActive) Accent else Color.White,
@@ -189,6 +186,7 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
         val areaFocused = s.image.isolateAreas
         iconToggle(
             Icons.Rounded.CropFree,
+            "Só área",
             if (areaFocused) "Voltar à cena inteira" else "Analisar só na área",
             areaFocused,
             tint = if (areaFocused) Accent else Color.White,
@@ -206,7 +204,7 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
         }
 
         Box {
-            iconToggle(Icons.Rounded.Palette, "Paleta", s.image.invert, tint = if (s.image.invert) Accent else Color.White) { palettes = true }
+            iconToggle(Icons.Rounded.Palette, "Cores", "Paleta de cores", s.image.invert, tint = if (s.image.invert) Accent else Color.White) { palettes = true }
             DropdownMenu(palettes, { palettes = false }) {
                 PALETTES.forEachIndexed { idx, p ->
                     val selected = idx == s.image.palette
@@ -245,7 +243,7 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
         }
 
         Box {
-            iconToggle(Icons.Rounded.Layers, "Camadas: fusão e miras", layersActive) { layersMenu = true }
+            iconToggle(Icons.Rounded.Layers, "Camadas", "Camadas: fusão e miras", layersActive) { layersMenu = true }
             DropdownMenu(layersMenu, { layersMenu = false }) {
                 for (m in Fusion.entries) {
                     val label = when (m) {
@@ -283,6 +281,7 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
         if (layersActive) {
             iconToggle(
                 Icons.Rounded.OpenWith,
+                "Encaixe",
                 if (engine.aligningByHand) "Concluir o ajuste do encaixe com os dedos" else "Ajustar o encaixe da fusão com os dedos",
                 engine.aligningByHand,
             ) { engine.toggleManualAlign() }
@@ -290,7 +289,8 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
 
         Box {
             iconToggle(
-                if (timeActive) Icons.Rounded.History else Icons.Rounded.AutoAwesome,
+                if (timeActive) Icons.Rounded.History else Icons.Rounded.Bookmarks,
+                "Cenários",
                 "Cenários e imagem no tempo",
                 timeActive,
                 tint = if (timeActive) Accent else Color.White,
@@ -309,7 +309,7 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
                     DropdownMenuItem(
                         text = { Text(label, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) },
                         onClick = {
-                            engine.edit { it.copy(liveMode = m, palette = if (m == LiveMode.DIFFERENCE) 9 else if (it.liveMode == LiveMode.DIFFERENCE) 0 else it.palette) }
+                            engine.setLiveMode(m)
                             modesMenu = false
                         },
                         trailingIcon = if (selected) { { Icon(Icons.Rounded.Check, null, tint = Accent, modifier = Modifier.size(16.dp)) } } else null,
@@ -358,6 +358,7 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
             val recordingRecords = engine.recordStatus != null
             iconToggle(
                 Icons.Rounded.TrackChanges,
+                "Recordes",
                 if (recordingRecords) "Parar captura de recordes" else "Captura automática de recordes",
                 recordingRecords,
             ) { engine.toggleRecords() }
@@ -367,6 +368,7 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
             val calibration = engine.cameraCalibration ?: s.autoCalibration
             iconToggle(
                 if (calibration == false) Icons.Rounded.SyncDisabled else Icons.Rounded.Autorenew,
+                "Autocalibrar",
                 when (calibration) {
                     null -> "Desligar a calibração automática"
                     true -> "Calibração automática ligada. Toque para desligar"
@@ -381,6 +383,7 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
         if (engine.shapes.isNotEmpty()) {
             iconToggle(
                 Icons.Rounded.DeleteOutline,
+                "Apagar",
                 "Apagar marcações",
                 false,
                 badge = "${engine.shapes.size}",
@@ -391,6 +394,20 @@ fun QuickBar(engine: Engine, tool: Tool, selectedId: Int?, onTool: (Tool) -> Uni
             }
         }
     }
+
+    // em pé nada fica escondido (quebra em duas linhas); deitado falta altura, então rola de lado
+    val frame = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp)
+        .clip(RoundedCornerShape(16.dp)).background(Panel)
+        .border(1.dp, Hairline, RoundedCornerShape(16.dp))
+    val spacing = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
+    val scroll = rememberScrollState()
+    if (oneLine) Box(frame) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(scroll).padding(4.dp), horizontalArrangement = spacing) { items() }
+        // sem a seta, o que ficou fora da linha pareceria não existir
+        if (scroll.canScrollForward) Icon(Icons.Rounded.ChevronRight, "Mais atalhos: arraste", tint = Color.White,
+            modifier = Modifier.align(Alignment.CenterEnd).background(Panel, CircleShape).size(22.dp))
+    }
+    else FlowRow(frame.padding(4.dp), horizontalArrangement = spacing, verticalArrangement = Arrangement.spacedBy(4.dp)) { items() }
 }
 
 /** Barra contextual exibida ao tocar numa marcação no modo Mover. */
@@ -424,7 +441,7 @@ fun SelectedShapeBar(engine: Engine, selectedId: Int?, onDismiss: () -> Unit) {
                 if (st != null) {
                     val summary = if (shape.kind == ShapeKind.POINT) f(st.max.value)
                     else "máx ${f(st.max.value)} · mín ${f(st.min.value)} · Δ ${f(st.max.value - st.min.value, true)}"
-                    Text(summary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, style = tnumStyle(), maxLines = 1)
+                    Text(summary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, style = tnumStyle(), maxLines = 1)
                 }
             }
             if (shape.isArea) {
@@ -497,7 +514,7 @@ fun ReviewBar(engine: Engine) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Icon(icon, label, tint = tint, modifier = Modifier.size(20.dp))
-            Text(label, fontSize = 10.sp, color = tint, maxLines = 1)
+            Text(label, fontSize = 11.sp, color = tint, maxLines = 1)
         }
     }
 
@@ -509,7 +526,7 @@ fun ReviewBar(engine: Engine) {
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        action(Icons.Rounded.SaveAlt, "Galeria", Accent) { engine.saveCurrentToGallery() }
+        action(Icons.Rounded.SaveAlt, "Salvar", Accent) { engine.saveCurrentToGallery() }
         action(Icons.Rounded.Share, "Enviar") {
             engine.saveCurrentToGallery { uri ->
                 val send = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

@@ -54,7 +54,9 @@ class Engine(private val context: Context) {
 
     var settings by mutableStateOf(store.load()); private set
     var shapes by mutableStateOf(store.loadShapes()); private set
-    var undoShapes by mutableStateOf<List<Shape>?>(null); private set
+    /** Última ação que dá para desfazer; o botão só aparece junto do aviso dela. */
+    class Undo(val label: String, val onlyFor: Settings?, val action: () -> Unit)
+    var undo by mutableStateOf<Undo?>(null); private set
     var scene by mutableStateOf<Scene?>(null); private set
     var reviewCapture by mutableStateOf<Capture?>(null); private set
     var source by mutableStateOf(Source.NONE); private set
@@ -199,7 +201,8 @@ class Engine(private val context: Context) {
         val c = Camera(d, connection, settings.autoCalibration) { result -> main.post { opened?.let { calibrationResult(it, result) } } }
         opened = c
         camera = c
-        if (source != Source.REVIEW) { still = null; source = Source.LIVE; status = "Conectando…" }
+        // a imagem da conexão anterior não pode passar por atual enquanto o primeiro quadro não chega
+        if (source != Source.REVIEW) { clearScene(); still = null; source = Source.LIVE; status = "Conectando…" }
         reader = thread(name = "camera") {
             try {
                 c.stream { frame ->
@@ -295,7 +298,13 @@ class Engine(private val context: Context) {
         else "Ponto 1 aplicado. Para corrigir a inclinação, informe outro pelo menos 10 °C diferente."
     }
 
-    fun clearReference() { referencePoint = null; env { it.copy(gain = 1.0, offsetC = 0.0) }; calibrate(calibrating) }
+    fun clearReference() {
+        val point = referencePoint
+        val gain = settings.env.gain
+        val offset = settings.env.offsetC
+        referencePoint = null; env { it.copy(gain = 1.0, offsetC = 0.0) }; calibrate(calibrating)
+        offerUndo("Correção zerada") { referencePoint = point; env { it.copy(gain = gain, offsetC = offset) }; calibrate(calibrating) }
+    }
 
     fun toggleTone() {
         if (toning) stopTone() else { tone = Tone(); toning = true; message = "Aponte o centro: quanto mais quente, mais agudo. Volume pelos botões do celular." }
@@ -312,9 +321,11 @@ class Engine(private val context: Context) {
 
     fun saveMode(name: String) {
         val out = scene?.out?.takeIf { it.celsius && !it.difference }
+        val old = modes.firstOrNull { it.name == name }
         modes = modes.filter { it.name != name } + UserMode(name, settingsToSave(settings, out?.scaleLo, out?.scaleHi))
         modeStore.save(modes)
-        message = "Cenário $name salvo."
+        if (old == null) message = "Cenário $name salvo."
+        else offerUndo("Cenário $name substituído.") { modes = modes.filter { it.name != name } + old; modeStore.save(modes) }
     }
     fun deleteMode(m: UserMode) { modes = modes - m; modeStore.save(modes) }
     fun useMode(m: UserMode) = applyScenario("Cenário ${m.name}") { applyMode(it, m.settings) }
@@ -367,9 +378,46 @@ class Engine(private val context: Context) {
         changeShapes(shapes + s.copy(id = id))
         return id
     }
-    fun deleteShapes(next: List<Shape>, label: String) { undoShapes = shapes; changeShapes(next); message = label }
-    fun restoreShapes() { undoShapes?.let { changeShapes(it); undoShapes = null; message = null } }
-    fun clearUndo() { undoShapes = null }
+    fun deleteShapes(next: List<Shape>, label: String) {
+        val removed = shapes.filter { old -> next.none { it.id == old.id } }
+        changeShapes(next)
+        // devolve só o que saiu: o que foi desenhado depois do aviso continua
+        offerUndo(label) {
+            var free = (shapes + removed).maxOfOrNull { it.id } ?: 0
+            val back = removed.map { r -> if (shapes.any { it.id == r.id }) r.copy(id = ++free) else r }
+            changeShapes((shapes + back).sortedBy { it.id })
+        }
+    }
+    private fun offerUndo(label: String, onlyFor: Settings? = null, action: () -> Unit) { undo = Undo(label, onlyFor, action); message = label }
+    fun runUndo() { val u = undo ?: return; undo = null; message = null; u.action() }
+    fun clearUndo() { undo = null }
+
+    /** Volta uma aba ao padrão, com desfazer. */
+    fun resetTab(label: String, reset: () -> Unit) {
+        val before = settings
+        reset()
+        // se a pessoa mexer em outro ajuste depois, o desfazer some em vez de reverter também o novo
+        offerUndo(label, settings) { update(before) }
+    }
+
+    private var paletteBeforeDifference = 0
+    fun setLiveMode(mode: LiveMode) {
+        val now = settings.image
+        if (mode == LiveMode.DIFFERENCE && now.liveMode != LiveMode.DIFFERENCE) paletteBeforeDifference = now.palette
+        edit { it.copy(liveMode = mode, palette = if (mode == LiveMode.DIFFERENCE) 9 else if (it.liveMode == LiveMode.DIFFERENCE) paletteBeforeDifference else it.palette) }
+    }
+
+    /** A câmera caiu e o que está na tela é o último quadro recebido. */
+    val stale get() = source == Source.NONE && scene != null
+
+    private fun refuseStale(): Boolean {
+        if (stale) message = "Sem câmera: a imagem é antiga e nada foi salvo."
+        return stale
+    }
+
+    /** Muda a cada limpeza: um quadro que já estava sendo processado não volta para a tela. */
+    @Volatile private var generation = 0
+    private fun clearScene() { generation++; scene = null; latest = null }
     fun toggleAreaFocus() = edit {
         val on = !it.isolateAreas
         it.copy(
@@ -520,6 +568,7 @@ class Engine(private val context: Context) {
         cancelPanorama()
         stopRawVideo()
         if (!reviewing) persist()
+        undo = null
         reviewing = true
         reviewEnv = env
         tasks.add { reviewPipeline.reset(); reviewPipeline.radiometry = calibration?.let { Radiometry(it) } }
@@ -534,7 +583,7 @@ class Engine(private val context: Context) {
             ?: run { message = "Captura danificada."; return }
         val serial = c.info.optString("serial").ifEmpty { null }
         reviewCapture = c
-        val title = c.title.ifEmpty { java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.ROOT).format(java.util.Date(c.time)) }
+        val title = c.title.ifEmpty { "Captura de " + java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.ROOT).format(java.util.Date(c.time)) }
         review(frame, library.calibrationFor(serial), environmentFromJson(c.info.optJSONObject("env")), title)
         changeShapes(shapesFromJson(c.info.optJSONArray("shapes")))
         if (c.kind == "video") startPlayback(c)
@@ -546,6 +595,8 @@ class Engine(private val context: Context) {
         reviewing = false; reviewEnv = null; still = null
         changeShapes(store.loadShapes())
         source = Source.NONE; status = "Plugue a câmera"
+        undo = null
+        clearScene()
         if (reader?.isAlive == true) source = Source.LIVE else connect()
         poke()
     }
@@ -596,7 +647,7 @@ class Engine(private val context: Context) {
         }
     }
 
-    fun capture() { tasks.add { latest?.let { saveNow(it, false) } }; synchronized(lock) { lock.notifyAll() } }
+    fun capture() { if (refuseStale()) return; tasks.add { latest?.let { saveNow(it, false) } }; synchronized(lock) { lock.notifyAll() } }
 
     fun saveCurrentToGallery(onUri: ((Uri) -> Unit)? = null) {
         tasks.add {
@@ -700,7 +751,13 @@ class Engine(private val context: Context) {
         message = if (timelapse) "Foto automática a cada ${settings.timelapseSeconds} s (com o app aberto)" else "Foto automática desligada"
     }
 
-    fun clearTrend() { synchronized(samples) { samples.clear() }; trend = emptyList() }
+    fun clearTrend() {
+        val old = synchronized(samples) { samples.toList().also { samples.clear() } }
+        trend = emptyList()
+        if (old.isNotEmpty()) offerUndo("Gráfico limpo") {
+            trend = synchronized(samples) { samples.addAll(0, old); while (samples.size > 3600) samples.removeAt(0); samples.toList() }
+        }
+    }
 
     fun exportTrend() {
         val list = synchronized(samples) { samples.toList() }
@@ -715,6 +772,7 @@ class Engine(private val context: Context) {
     }
 
     fun exportMatrix() {
+        if (refuseStale()) return
         val s = scene ?: return
         val v = s.out.values
         val csv = buildString {
@@ -1003,6 +1061,7 @@ class Engine(private val context: Context) {
     }
 
     fun reportScreen(title: String, note: String) {
+        if (refuseStale()) return
         tasks.add { latest?.let { report(it, if (reviewing) reviewEnv ?: it.settings.env else it.settings.env, title, note, System.currentTimeMillis(), quarter, renderer) } }
         synchronized(lock) { lock.notifyAll() }
     }
@@ -1026,6 +1085,7 @@ class Engine(private val context: Context) {
             if (!active) break
             val changed: Boolean
             synchronized(lock) { changed = dirty; dirty = false }
+            val born = generation
             val frozen = still
             val live = pending.getAndSet(null)
             val settingsNow = current
@@ -1050,9 +1110,10 @@ class Engine(private val context: Context) {
                 }
                 bitmap.setPixels(out.pixels, 0, out.width, 0, 0, out.width, out.height)
                 val s = Scene(out, bitmap, settingsNow, currentShapes, visible.latest, frame)
+                if (born != generation) continue
                 latest = s
                 if (frozen == null) { liveEffects(s); if (!review) hunt(s, env, System.currentTimeMillis()) }
-                if (posting.compareAndSet(false, true)) main.post { scene = s; posting.set(false) }
+                if (posting.compareAndSet(false, true)) main.post { if (born == generation) scene = s; posting.set(false) }
                 if (animate) Thread.sleep(40)
             } catch (e: Exception) {
                 android.util.Log.e("ThermoCam", "falha no processamento", e)

@@ -48,7 +48,7 @@ fun Page(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() 
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
                 IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Voltar") }
-                Text(title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             }
             HorizontalDivider(color = Hairline)
             content()
@@ -71,7 +71,7 @@ private fun Group(title: String, icon: ImageVector, content: @Composable ColumnS
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 4.dp)) {
             Icon(icon, null, tint = Accent, modifier = Modifier.size(18.dp))
-            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Accent)
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Accent)
         }
         content()
     }
@@ -94,15 +94,15 @@ fun SettingsPage(engine: Engine, openCalibration: () -> Unit, onBack: () -> Unit
         Group("Ambiente", Icons.Rounded.Thermostat) {
             Knob("Distância até o alvo", env.distanceM.toFloat(), 0.2f..20f, "%.1f m".format(env.distanceM),
                 "Corrige a atmosfera. Use a distância aproximada; abaixo de 3 m faz pouca diferença.") { v -> engine.env { it.copy(distanceM = Math.round(v * 10) / 10.0) } }
-            Knob("Temperatura refletida", env.reflectedC.toFloat(), -20f..80f, "%.0f °C".format(env.reflectedC),
+            Knob("Temperatura refletida", env.reflectedC.toFloat(), -20f..80f, formatValue(env.reflectedC.toFloat(), true, false, s.unit),
                 "A temperatura do que está em volta e se reflete no alvo. Em ambiente interno, use a temperatura do cômodo. Importa muito com emissividade baixa.") { v -> engine.env { it.copy(reflectedC = Math.round(v).toDouble()) } }
             Toggle("Temperatura do ar automática", env.ambientC == null,
                 "Usa a temperatura interna da câmera menos 1 °C.") { auto -> engine.env { it.copy(ambientC = if (auto) null else 25.0) } }
-            env.ambientC?.let { a -> Knob("Temperatura do ar", a.toFloat(), -20f..60f, "%.0f °C".format(a)) { v -> engine.env { it.copy(ambientC = Math.round(v).toDouble()) } } }
+            env.ambientC?.let { a -> Knob("Temperatura do ar", a.toFloat(), -20f..60f, formatValue(a.toFloat(), true, false, s.unit)) { v -> engine.env { it.copy(ambientC = Math.round(v).toDouble()) } } }
             Knob("Umidade do ar", env.humidity.toFloat(), 0f..100f, "${env.humidity}%", "60% serve na maioria dos casos.") { v -> engine.env { it.copy(humidity = Math.round(v)) } }
         }
         Group("Ajuste fino com termômetro", Icons.Rounded.Tune) {
-            Text("Correção atual: × %.4f  %+.2f °C".format(env.gain, env.offsetC), fontSize = 13.sp, style = tnumStyle())
+            Text("Correção atual: × %.4f  %+.2f °C".format(env.gain, env.offsetC), fontSize = 12.sp, style = tnumStyle())
             Spacer(Modifier.height(6.dp))
             OutlinedButton(openCalibration) { Text("Abrir assistente de calibração") }
         }
@@ -132,14 +132,14 @@ fun SettingsPage(engine: Engine, openCalibration: () -> Unit, onBack: () -> Unit
             Knob("Intervalo da foto automática", s.timelapseSeconds.toFloat(), 2f..120f, "${s.timelapseSeconds} s") { engine.update(s.copy(timelapseSeconds = Math.round(it))) }
         }
         Group("Calibração e privacidade", Icons.Rounded.VerifiedUser) {
-            Text("Câmera conectada: ${engine.cameraSerial ?: "nenhuma"}", fontSize = 13.sp)
-            Text("Calibração em uso: ${engine.calibrationSerial ?: "nenhuma (valores brutos)"}", fontSize = 13.sp)
+            Text("Câmera conectada: ${engine.cameraSerial ?: "nenhuma"}", fontSize = 12.sp)
+            Text("Calibração em uso: ${engine.calibrationSerial ?: "nenhuma (valores brutos)"}", fontSize = 12.sp)
             Hint("Cada câmera tem a sua calibração de fábrica. O app já traz a da sua (EA6311888); outra unidade mostraria só valores brutos.")
             Hint("Este app não tem permissão de internet: nada sai do celular. Não usa bibliotecas do fabricante e não grava nada na câmera.")
         }
         var resetting by remember { mutableStateOf(false) }
         OutlinedButton({ resetting = true }, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Restaurar ajustes padrão") }
-        if (resetting) AlertDialog(onDismissRequest = { resetting = false }, title = { Text("Restaurar tudo?") },
+        if (resetting) AlertDialog(onDismissRequest = { resetting = false }, title = { Text("Restaurar os ajustes padrão?") },
             text = { Text("Volta imagem, exibição e alarmes ao padrão e apaga as marcações. Material, ambiente, correção com termômetro, capturas, calibração, rotação, alinhamento da fusão e a escolha da calibração automática da câmera são mantidos.") },
             confirmButton = { TextButton({
                 engine.update(Settings(env = engine.settings.env, rotation = s.rotation, mirror = s.mirror, alignment = s.alignment, frontCamera = s.frontCamera, autoCalibration = s.autoCalibration))
@@ -178,7 +178,7 @@ fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (selecting) {
-            Text("${selectedIds.size} sel.", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Accent, style = tnumStyle())
+            Text("${selectedIds.size} sel.", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Accent, style = tnumStyle())
             OutlinedButton({
                 val picked = items.filter { it.id in selectedIds }
                 engine.exportCapturesToGallery(picked) {
@@ -189,7 +189,7 @@ fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (
             }, enabled = selectedIds.isNotEmpty()) {
                 Icon(Icons.Rounded.SaveAlt, null, tint = if (selectedIds.isNotEmpty()) Accent else Muted, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Galeria", color = if (selectedIds.isNotEmpty()) Accent else Muted)
+                Text("Salvar", color = if (selectedIds.isNotEmpty()) Accent else Muted)
             }
             val selectedPhotos = items.filter { it.id in selectedIds && it.kind.isEmpty() }
             if (selectedIds.size == 2 && selectedPhotos.size == 2) {
@@ -289,24 +289,24 @@ fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (
                     ) {
                         Icon(Icons.Rounded.PlayArrow, null, tint = Accent, modifier = Modifier.size(12.dp))
                         Text("%d:%02d".format(c.info.optInt("seconds") / 60, c.info.optInt("seconds") % 60),
-                            fontSize = 10.sp, color = Color.White, style = tnumStyle())
+                            fontSize = 11.sp, color = Color.White, style = tnumStyle())
                     }
                     if (c.kind == "pano") Text(
                         "Panorama",
-                        fontSize = 10.sp, color = Color.White,
+                        fontSize = 11.sp, color = Color.White,
                         modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(8.dp))
                             .background(Color(0xB8090B10)).padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                     if (c.info.optBoolean("celsius")) Text(
-                        "%.1f °C".format(c.info.optDouble("max")),
-                        fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color.White, style = tnumStyle(),
+                        formatValue(c.info.optDouble("max").toFloat(), true, false, engine.settings.unit),
+                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White, style = tnumStyle(),
                         modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(8.dp))
                             .background(Color(0xB8090B10)).padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(start = 10.dp, top = 6.dp, bottom = 6.dp)) {
-                        if (c.title.isNotEmpty()) Text(c.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                        if (c.title.isNotEmpty()) Text(c.title, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(SimpleDateFormat("dd/MM HH:mm", Locale.ROOT).format(java.util.Date(c.time)),
                                 fontSize = 11.sp, color = Muted, style = tnumStyle())
@@ -325,10 +325,10 @@ fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (
                                     onClick = { menu = false; action() },
                                     leadingIcon = { Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp)) },
                                 )
-                            item("Enviar para a galeria", Icons.Rounded.SaveAlt, Accent) {
+                            item("Salvar na galeria", Icons.Rounded.SaveAlt, Accent) {
                                 engine.exportCapturesToGallery(listOf(c)) { items = engine.library.list() }
                             }
-                            item("Compartilhar imagem", Icons.Rounded.Share) {
+                            item("Enviar imagem", Icons.Rounded.Share) {
                                 engine.shareCapture(c) { uri ->
                                     items = engine.library.list()
                                     val send = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -352,9 +352,9 @@ fun LibraryPage(engine: Engine, compare: (Capture, Capture) -> Unit, panorama: (
             confirmButton = { TextButton({ showing = null }) { Text("Fechar") } })
     }
     removing?.let { c ->
-        AlertDialog(onDismissRequest = { removing = null }, title = { Text("Apagar captura?") },
+        AlertDialog(onDismissRequest = { removing = null }, title = { Text("Apagar " + c.title.ifEmpty { "a captura de " + SimpleDateFormat("dd/MM HH:mm", Locale.ROOT).format(java.util.Date(c.time)) } + "?") },
             text = { Text("Os dados brutos são apagados. As cópias na galeria, se houver, continuam lá.") },
-            confirmButton = { TextButton({ engine.library.delete(c); items = engine.library.list(); removing = null }) { Text("Apagar") } },
+            confirmButton = { TextButton({ engine.library.delete(c); items = engine.library.list(); removing = null }) { Text("Apagar", color = Hot) } },
             dismissButton = { TextButton({ removing = null }) { Text("Cancelar") } })
     }
     if (removingMany) {

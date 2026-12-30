@@ -10,8 +10,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +40,21 @@ fun tnumStyle(): TextStyle = LocalTextStyle.current.copy(fontFeatureSettings = "
 @Composable
 fun Title(text: String) = Text(text.uppercase(), fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 0.7.sp, color = Accent,
     modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+
+/** Bloco que abre e fecha pelo título, para a lista longa caber no painel. */
+@Composable
+fun Section(title: String, startOpen: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    var open by rememberSaveable(title) { mutableStateOf(startOpen) }
+    Row(
+        Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "Fechar" else "Abrir") { open = !open }.heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (open) Accent else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f))
+        androidx.compose.material3.Icon(if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, null, tint = Muted)
+    }
+    if (open) Column(content = content)
+}
 
 /** Botão discreto no fim de uma aba: volta só o que a aba controla ao padrão. */
 @Composable
@@ -90,7 +108,7 @@ fun Knob(
     help: String? = null, steps: Int = 0, onChange: (Float) -> Unit,
 ) {
     Column {
-        Explained(title, help) { Text(shown, color = Muted, fontSize = 13.sp, style = tnumStyle()) }
+        Explained(title, help) { Text(shown, color = Muted, fontSize = 12.sp, style = tnumStyle()) }
         Slider(value.coerceIn(range.start, range.endInclusive), onChange, valueRange = range, steps = steps,
             modifier = Modifier.height(30.dp))
     }
@@ -99,15 +117,16 @@ fun Knob(
 @Composable
 fun NumberDialog(title: String, initial: Float, onDismiss: () -> Unit, onValue: (Float) -> Unit) {
     var text by remember { mutableStateOf("%.1f".format(initial)) }
-    val parsed = text.replace(',', '.').toFloatOrNull()
+    val parsed = text.replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(text, { text = it }, singleLine = true,
+            OutlinedTextField(text, { text = it }, singleLine = true, isError = parsed == null,
+                supportingText = if (parsed == null) ({ Text("Digite um número, como 60,5") }) else null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
         },
-        confirmButton = { TextButton({ parsed?.let(onValue); onDismiss() }, enabled = parsed != null) { Text("OK") } },
+        confirmButton = { TextButton({ parsed?.let(onValue); onDismiss() }, enabled = parsed != null) { Text("Aplicar") } },
         dismissButton = { TextButton(onDismiss) { Text("Cancelar") } },
     )
 }
@@ -120,7 +139,7 @@ fun TempControl(title: String, celsius: Float, unit: TempUnit, bounds: ClosedFlo
     @Composable fun stepButton(label: String, delta: Float) {
         Box(
             Modifier.clip(RoundedCornerShape(8.dp)).background(Card).border(1.dp, Hairline, RoundedCornerShape(8.dp))
-                .clickable { onChange(celsius + delta) }.padding(horizontal = 8.dp, vertical = 5.dp),
+                .clickable { onChange(celsius + delta) }.padding(horizontal = 8.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Accent, style = tnumStyle())
@@ -128,7 +147,7 @@ fun TempControl(title: String, celsius: Float, unit: TempUnit, bounds: ClosedFlo
     }
     Column(Modifier.padding(vertical = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Text(title, fontSize = 12.sp, modifier = Modifier.weight(1f))
             stepButton("−1", -1f)
             stepButton("−0,1", -0.1f)
             Box(
@@ -136,7 +155,7 @@ fun TempControl(title: String, celsius: Float, unit: TempUnit, bounds: ClosedFlo
                     .clickable { typing = true }.padding(horizontal = 9.dp, vertical = 5.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(shown, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, style = tnumStyle())
+                Text(shown, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, style = tnumStyle())
             }
             stepButton("+0,1", 0.1f)
             stepButton("+1", 1f)

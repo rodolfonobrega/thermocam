@@ -24,7 +24,7 @@ fun TextDialog(title: String, initial: String, onDismiss: () -> Unit, lines: Int
     var text by remember { mutableStateOf(initial) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(title) },
         text = { OutlinedTextField(text, { text = it.take(if (lines > 1) 600 else 40) }, singleLine = lines == 1, minLines = lines) },
-        confirmButton = { TextButton({ onValue(text.trim()); onDismiss() }) { Text("OK") } },
+        confirmButton = { TextButton({ onValue(text.trim()); onDismiss() }) { Text("Salvar") } },
         dismissButton = { TextButton(onDismiss) { Text("Cancelar") } })
 }
 
@@ -65,7 +65,6 @@ fun DewSection(engine: Engine) {
 fun UserModes(engine: Engine) {
     var naming by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<UserMode?>(null) }
-    Title("Meus cenários")
     Hint("Guarda a imagem, a escala, o material e os alarmes de agora com um nome, para voltar depois com um toque.")
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (m in engine.modes) InputChip(false, { engine.useMode(m) }, { Text(m.name) },
@@ -84,7 +83,6 @@ fun UserModes(engine: Engine) {
 fun EmissivityFinder(engine: Engine) {
     val s = engine.settings
     val results = engine.scene?.out?.shapes.orEmpty()
-    Title("Descobrir a emissividade")
     Hint("Cole fita isolante preta no material e espere ficar na mesma temperatura. Em Medir, marque primeiro a fita e depois o material ao lado. " +
         "Funciona melhor com a peça pelo menos 15 °C mais quente ou mais fria que o ambiente.")
     if (results.size < 2 || engine.scene?.out?.celsius != true || engine.scene?.out?.difference == true) {
@@ -95,7 +93,7 @@ fun EmissivityFinder(engine: Engine) {
     fun read(p: Pair<Shape, Stats>) = (if (p.first.isArea) p.second.average else p.second.max.value).toDouble()
     val env = engine.activeEnvironment
     val found = estimateEmissivity(read(tape), read(material), env.reflectedC)
-    Text("Fita ${tape.first.title}: ${formatValue(read(tape).toFloat(), true, false, s.unit)}   Material ${material.first.title}: ${formatValue(read(material).toFloat(), true, false, s.unit)}", fontSize = 13.sp)
+    Text("Fita ${tape.first.title}: ${formatValue(read(tape).toFloat(), true, false, s.unit)}   Material ${material.first.title}: ${formatValue(read(material).toFloat(), true, false, s.unit)}", fontSize = 12.sp)
     if (found == null) Hint("Não dá para calcular: a peça está perto demais da temperatura do ambiente, ou a fita e o material não estão na mesma temperatura.")
     else {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -133,14 +131,22 @@ fun LimitsDialog(shape: Shape, unit: TempUnit, onDismiss: () -> Unit, onSave: (F
     fun text(c: Float?) = c?.let { "%.1f".format(toUnit(it, unit)) } ?: ""
     var above by remember { mutableStateOf(text(shape.above)) }
     var below by remember { mutableStateOf(text(shape.below)) }
-    fun value(t: String) = t.replace(',', '.').toFloatOrNull()?.let { fromUnit(it, unit) }
+    fun value(t: String) = t.replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() }?.let { fromUnit(it, unit) }
+    // vazio é "sem alarme"; texto que não é número segura o diálogo em vez de apagar o alarme
+    fun bad(t: String) = t.isNotBlank() && value(t) == null
+    var checked by remember { mutableStateOf(false) }
+    val error: @Composable () -> Unit = { Text("Digite um número, como 60,5.") }
     val numbers = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal)
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Alarme de ${shape.title}") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(above, { above = it }, label = { Text("Avisar acima de (${unit.symbol})") }, singleLine = true, keyboardOptions = numbers)
-            OutlinedTextField(below, { below = it }, label = { Text("Avisar abaixo de (${unit.symbol})") }, singleLine = true, keyboardOptions = numbers)
+            OutlinedTextField(above, { above = it; checked = false }, label = { Text("Avisar acima de (${unit.symbol})") }, singleLine = true, keyboardOptions = numbers,
+                isError = checked && bad(above), supportingText = if (checked && bad(above)) error else null)
+            OutlinedTextField(below, { below = it; checked = false }, label = { Text("Avisar abaixo de (${unit.symbol})") }, singleLine = true, keyboardOptions = numbers,
+                isError = checked && bad(below), supportingText = if (checked && bad(below)) error else null)
             Hint("Deixe em branco para não avisar.")
         } },
-        confirmButton = { TextButton({ onSave(value(above), value(below)); onDismiss() }) { Text("Salvar") } },
+        confirmButton = { TextButton({
+            if (bad(above) || bad(below)) checked = true else { onSave(value(above), value(below)); onDismiss() }
+        }) { Text("Salvar") } },
         dismissButton = { TextButton(onDismiss) { Text("Cancelar") } })
 }

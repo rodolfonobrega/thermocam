@@ -43,7 +43,7 @@ fun CalibrationPage(engine: Engine, onBack: () -> Unit) = Page("Calibrar com ter
                 Button({ captured = reading?.first; typed = "" }, enabled = reading?.second == true) { Text("Capturar leitura") }
             }
             captured?.let { shown ->
-                Text("Leitura guardada: ${formatValue(shown, true, false, unit)}. Pode digitar com calma.", fontSize = 13.sp)
+                Text("Leitura guardada: ${formatValue(shown, true, false, unit)}. Pode digitar com calma.", fontSize = 12.sp)
                 val value = typed.replace(',', '.').toFloatOrNull()
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(typed, { typed = it }, Modifier.weight(1f), singleLine = true, label = { Text("Termômetro (${unit.symbol})") },
@@ -53,7 +53,7 @@ fun CalibrationPage(engine: Engine, onBack: () -> Unit) = Page("Calibrar com ter
                     }
                 }
             }
-            Text("Correção atual: × %.4f  %+.2f °C".format(env.gain, env.offsetC), fontSize = 13.sp, style = tnumStyle(), modifier = Modifier.padding(top = 8.dp))
+            Text("Correção atual: × %.4f  %+.2f °C".format(env.gain, env.offsetC), fontSize = 12.sp, style = tnumStyle(), modifier = Modifier.padding(top = 8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton({ engine.clearReference(); captured = null }) { Text("Zerar correção") }
                 OutlinedButton(onBack) { Text("Concluir") }

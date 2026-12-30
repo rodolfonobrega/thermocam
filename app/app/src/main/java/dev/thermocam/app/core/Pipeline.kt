@@ -30,7 +30,7 @@ data class ImageOptions(
     val manualHi: Float = 40f,
     val aroundSpan: Float = 5f,        // ± em volta do centro
     val bands: Int = 0,                // 0 = cores contínuas; senão, número de degraus
-    val minSpan: Float = 3f,
+    val minSpan: Float = 5f,
     val clipPercent: Float = 0f,
     val isoMode: IsoMode = IsoMode.OFF,
     val isoStyle: IsoStyle = IsoStyle.PAINT,

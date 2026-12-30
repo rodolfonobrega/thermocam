@@ -17,6 +17,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.thermocam.app.*
@@ -47,7 +50,7 @@ fun ImagePanel(engine: Engine) {
                 Box(Modifier.size(60.dp, 30.dp).clip(RoundedCornerShape(8.dp))
                     .background(Brush.horizontalGradient(p.stops.map { Color(0xFF000000 or it.toLong()) }))
                     .border(if (n == i.palette) 2.dp else 0.dp, if (n == i.palette) Color.White else Color.Transparent, RoundedCornerShape(8.dp)))
-                Text(p.name, fontSize = 10.sp, maxLines = 1, color = if (n == i.palette) Color.White else Muted)
+                Text(p.name, fontSize = 11.sp, maxLines = 1, color = if (n == i.palette) Color.White else Muted)
             }
         }
     }
@@ -91,7 +94,7 @@ fun ImagePanel(engine: Engine) {
     Toggle("Alisar áreas uniformes", i.spatial, "Tira o granulado sem borrar contornos.") { v -> engine.edit { it.copy(spatial = v) } }
     Toggle("Remover listras", i.destripe, "Corrige o ruído fixo em linhas e colunas típico deste tipo de sensor.") { v -> engine.edit { it.copy(destripe = v) } }
     Toggle("Suavizar na tela", s.smooth, "Desligue para ver os pixels como blocos.") { engine.update(s.copy(smooth = it)) }
-    ResetTab("a imagem") { engine.update(s.copy(image = i.imageTabDefaults(), smooth = Settings().smooth)); engine.message = "Aba Imagem restaurada." }
+    ResetTab("a imagem") { engine.resetTab("Aba Imagem restaurada.") { engine.update(s.copy(image = i.imageTabDefaults(), smooth = Settings().smooth)) } }
 }
 
 private val RANGES = listOf(
@@ -142,11 +145,11 @@ fun ScalePanel(engine: Engine) {
     }
     if (i.scaleMode == ScaleMode.AUTO || i.scaleMode == ScaleMode.AREAS) {
         Knob("Abertura mínima", i.minSpan, 0.5f..15f, formatValue(i.minSpan, true, true, engine.settings.unit).removePrefix("+"),
-            "Impede que uma parede uniforme vire um mar de ruído colorido. 2 a 4 °C é bom; diminua para achar diferenças sutis.") { v -> engine.edit { it.copy(minSpan = v) } }
+            "Impede que uma parede uniforme vire um mar de ruído colorido. O padrão é 5 °C; suba se a imagem ficar confusa e diminua para achar diferenças sutis.") { v -> engine.edit { it.copy(minSpan = v) } }
         Knob("Ignorar extremos", i.clipPercent, 0f..5f, "%.1f%%".format(i.clipPercent),
             "Em 0%, inclui todos os pixels. Acima de 0%, descarta essa porcentagem em cada ponta da escala, sem alterar as medições.") { v -> engine.edit { it.copy(clipPercent = v) } }
     }
-    ResetTab("a escala") { engine.edit { it.scaleTabDefaults() }; engine.message = "Aba Escala restaurada." }
+    ResetTab("a escala") { engine.resetTab("Aba Escala restaurada.") { engine.edit { it.scaleTabDefaults() } } }
 }
 
 @Composable
@@ -156,7 +159,7 @@ fun IsothermPanel(engine: Engine) {
         "Ao vivo, tira uma única foto quando uma mancha de pelo menos 3×3 pixels entrar na faixa e ficar por 1 segundo. Depois desliga sozinho.") { engine.armRange(it) }
     else Hint("Escolha um tipo de faixa para poder tirar uma foto quando ela aparecer.")
     DewSection(engine)
-    ResetTab("a faixa") { engine.edit { it.rangeTabDefaults() }; engine.message = "Aba Faixa restaurada." }
+    ResetTab("a faixa") { engine.resetTab("Aba Faixa restaurada.") { engine.edit { it.rangeTabDefaults() } } }
 }
 
 @Composable
@@ -186,8 +189,8 @@ private fun IsothermControls(engine: Engine) {
         when (it) { IsoStyle.PAINT -> "Pintar de uma cor"; IsoStyle.ONLY -> "Cores só na faixa"; IsoStyle.HIDE -> "Apagar o resto" }
     }) { v -> engine.edit { it.copy(isoStyle = v) } }
     if (i.isoStyle == IsoStyle.PAINT) Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 6.dp)) {
-        for (c in listOf(0xff00e676, 0xff00e5ff, 0xffffea00, 0xffff1744, 0xffd500f9, 0xffffffff))
-            Box(Modifier.size(34.dp).clip(CircleShape).background(Color(c))
+        for ((c, name) in listOf(0xff00e676 to "Verde", 0xff00e5ff to "Ciano", 0xffffea00 to "Amarelo", 0xffff1744 to "Vermelho", 0xffd500f9 to "Roxo", 0xffffffff to "Branco"))
+            Box(Modifier.semantics { contentDescription = name; selected = i.isoColor == c.toInt() }.size(40.dp).clip(CircleShape).background(Color(c))
                 .border(3.dp, if (i.isoColor == c.toInt()) Color.White else Ink, CircleShape)
                 .clickable { engine.edit { it.copy(isoColor = c.toInt()) } })
     }
@@ -209,7 +212,7 @@ fun MeasurePanel(engine: Engine, tool: Tool, onTool: (Tool) -> Unit) {
         )
     }
     Hint(when (tool) {
-        Tool.MOVE -> "Toque numa marcação para ver/editar, arraste para mover, ou segure para apagar. Dois dedos dão zoom, toque duplo volta."
+        Tool.MOVE -> "Toque numa marcação para ver/editar, arraste para mover, ou segure para selecionar. Dois dedos dão zoom, toque duplo volta."
         Tool.POINT -> "Toque na imagem para medir; toque num ponto existente para removê-lo."
         Tool.ERASE -> "Toque em qualquer marcação na imagem para apagá-la."
         else -> "Toque ou arraste sobre a imagem para criar."
@@ -234,16 +237,16 @@ fun MeasurePanel(engine: Engine, tool: Tool, onTool: (Tool) -> Unit) {
                     Icon(Icons.Rounded.Edit, "Renomear", tint = Accent.copy(alpha = 0.7f), modifier = Modifier.size(12.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    if (shape.kind == ShapeKind.POINT) Text(f(st.max.value), fontSize = 17.sp, style = tnumStyle())
+                    if (shape.kind == ShapeKind.POINT) Text(f(st.max.value), fontSize = 16.sp, style = tnumStyle())
                     else {
-                        Text("máx ${f(st.max.value)}   mín ${f(st.min.value)}", fontSize = 13.sp, style = tnumStyle())
+                        Text("máx ${f(st.max.value)}   mín ${f(st.min.value)}", fontSize = 12.sp, style = tnumStyle())
                         Text("média ${f(st.average)}   Δ ${f(st.max.value - st.min.value, true)}", fontSize = 12.sp, color = Muted, style = tnumStyle())
                     }
                 }
                 IconButton({ limiting = engine.shapes.firstOrNull { it.id == shape.id } }) {
                     Icon(Icons.Rounded.NotificationsActive, "Alarme da marcação", tint = if (shape.above != null || shape.below != null) Accent else Muted)
                 }
-                IconButton({ engine.changeShapes(engine.shapes.filter { it.id != shape.id }) }) { Icon(Icons.Rounded.Close, "Apagar", tint = Muted) }
+                IconButton({ engine.deleteShapes(engine.shapes.filter { it.id != shape.id }, "${shape.title} apagado") }) { Icon(Icons.Rounded.Close, "Apagar", tint = Muted) }
             }
             engine.rate { it.shapes[shape.label] }?.let { r ->
                 if (out?.celsius == true && !out.difference) Text("Variação: " + rateText(r, if (shape.isArea) st.average else st.max.value,
@@ -258,7 +261,7 @@ fun MeasurePanel(engine: Engine, tool: Tool, onTool: (Tool) -> Unit) {
         val vb = if (b.first.isArea) b.second.average else b.second.max.value
         Text("Diferença ${a.first.title} − ${b.first.title}: ${f(va - vb, true)}", fontSize = 14.sp, modifier = Modifier.padding(vertical = 4.dp))
     }
-    if (engine.shapes.isNotEmpty()) TextButton({ engine.changeShapes(emptyList()) }) { Text("Apagar todas") }
+    if (engine.shapes.isNotEmpty()) TextButton({ engine.deleteShapes(emptyList(), "Marcações apagadas") }) { Text("Apagar todas") }
     Toggle("Analisar só as áreas desenhadas", i.isolateAreas,
         "Escurece tudo que está fora das áreas. Combine com a escala \"Pelas áreas\" para usar todas as cores nelas.") { v ->
         engine.edit { it.copy(isolateAreas = v, scaleMode = if (v) ScaleMode.AREAS else if (it.scaleMode == ScaleMode.AREAS) ScaleMode.AUTO else it.scaleMode) }
@@ -270,7 +273,7 @@ fun MeasurePanel(engine: Engine, tool: Tool, onTool: (Tool) -> Unit) {
     if (i.hotSpots) {
         Knob("Sensibilidade (Δ mínimo)", i.hotSpotDelta, 0.4f..8f, formatValue(i.hotSpotDelta, true, true, engine.settings.unit).removePrefix("+"),
             "Menor = mais sensível e mais alarmes falsos. 0,8 a 1,5 °C para procurar aparelhos; 5 °C ou mais em quadros elétricos.") { v -> engine.edit { it.copy(hotSpotDelta = v) } }
-        for ((n, a) in out?.hotSpots.orEmpty().withIndex()) Text("${n + 1}. ${f(a.value)}  (+${f(a.delta, true).removePrefix("+")} sobre o entorno, ${a.size} px)", fontSize = 13.sp)
+        for ((n, a) in out?.hotSpots.orEmpty().withIndex()) Text("${n + 1}. ${f(a.value)}  (+${f(a.delta, true).removePrefix("+")} sobre o entorno, ${a.size} px)", fontSize = 12.sp)
     }
 }
 
@@ -309,10 +312,6 @@ fun FusionPanel(engine: Engine, requestCamera: () -> Unit) {
         Text(if (engine.aligningByHand) "Concluir ajuste com os dedos" else "Ajustar com os dedos")
     }
     Hint("Na imagem, um dedo move a foto da câmera comum e a pinça dá zoom nela em volta do ponto que você toca. Use Contornos ou Mistura e, se quiser, congele a imagem antes. Vale para a distância em que você alinhou.")
-    OutlinedButton({ engine.togglePairs() }, Modifier.fillMaxWidth()) {
-        Text(if (engine.pairRecording) "Parar de gravar pares (${engine.pairs})" else "Gravar pares para análise")
-    }
-    Hint("Grava 1 par por segundo (até 30) das duas câmeras e do alinhamento atual, só no celular, para eu analisar no PC. Aponte para objetos, sem pessoas.")
     val a = s.alignment
     fun set(v: dev.thermocam.app.core.Alignment) = engine.update(s.copy(alignment = v))
     Knob("Zoom", a.scale, 0.6f..3.1f, "%.2f×".format(a.scale)) { set(a.copy(scale = it)) }
@@ -330,7 +329,13 @@ fun FusionPanel(engine: Engine, requestCamera: () -> Unit) {
         }
     }
     Toggle("Usar a câmera frontal", s.frontCamera, "Ligue se a térmica estiver virada para o mesmo lado da câmera de selfie.") { engine.update(s.copy(frontCamera = it)) }
-    ResetTab("o modo e a intensidade") { engine.update(s.fusionTabDefaults()); engine.message = "Fusão restaurada. O alinhamento foi mantido; use Zerar para refazê-lo." }
+    ResetTab("o modo e a intensidade") { engine.resetTab("Fusão restaurada. O alinhamento foi mantido; use Zerar para refazê-lo.") { engine.update(s.fusionTabDefaults()) } }
+    Section("Diagnóstico") {
+        OutlinedButton({ engine.togglePairs() }, Modifier.fillMaxWidth()) {
+            Text(if (engine.pairRecording) "Parar de gravar pares (${engine.pairs})" else "Gravar pares para análise")
+        }
+        Hint("Grava 1 par por segundo (até 30) das duas câmeras e do alinhamento atual, só no celular, para analisar o encaixe no computador. Aponte para objetos, sem pessoas.")
+    }
 }
 
 internal class Preset(val name: String, val what: String, val apply: (Settings) -> Settings)
@@ -374,120 +379,131 @@ fun MorePanel(engine: Engine, requestCamera: () -> Unit, openCalibration: () -> 
     val s = engine.settings
     val i = s.image
     val out = engine.scene?.out
-    Title("Cenários prontos")
-    Hint("Um cenário ajusta tudo da situação de uma vez: imagem, escala, material (emissividade), distância e alarmes. Depois lista o que mudou e dá para desfazer. " +
-        "Não mexe na temperatura refletida, umidade, correção com termômetro, unidade, fusão nem miras. " +
-        "Os outros botões mudam uma coisa só: \"Escalas prontas\" só a escala, \"Material\" só a emissividade.")
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (p in PRESETS) AssistChip({ engine.applyScenario(p.name, p.apply) }, { Text(p.name) })
+    Section("Cenários prontos", startOpen = true) {
+        Hint("Ajusta imagem, escala, material, distância e alarmes de uma vez. Depois mostra o que mudou, e dá para desfazer.")
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (p in PRESETS) AssistChip({ engine.applyScenario(p.name, p.apply) }, { Text(p.name) })
+        }
+        engine.scenarioSummary?.let { text ->
+            Hint(text)
+            TextButton({ engine.undoScenario() }) { Text("Desfazer cenário") }
+        }
     }
-    engine.scenarioSummary?.let { text ->
-        Hint(text)
-        TextButton({ engine.undoScenario() }) { Text("Desfazer cenário") }
+    Section("Meus cenários") {
+        UserModes(engine)
     }
-    UserModes(engine)
-    Title("Imagem no tempo")
-    Chips(LiveMode.entries, i.liveMode, {
-        when (it) { LiveMode.NORMAL -> "Normal"; LiveMode.HOLD_MAX -> "Reter máximas"; LiveMode.HOLD_MIN -> "Reter mínimas"; LiveMode.AIRFLOW -> "Fluxo de ar"; LiveMode.DIFFERENCE -> "Diferença" }
-    }) { v -> engine.edit { it.copy(liveMode = v, palette = if (v == LiveMode.DIFFERENCE) 9 else if (it.liveMode == LiveMode.DIFFERENCE) 0 else it.palette) } }
-    Hint(when (i.liveMode) {
-        LiveMode.NORMAL -> "Mostra o que a câmera vê agora."
-        LiveMode.HOLD_MAX -> "Cada pixel guarda o maior valor já visto. Bom para algo que pisca ou passa rápido. Mantenha a câmera parada."
-        LiveMode.HOLD_MIN -> "Cada pixel guarda o menor valor já visto."
-        LiveMode.AIRFLOW -> "Fixe a câmera e aponte para um pano úmido esticado. Aguarde 3 s com o ventilador desligado. As cores mostram resfriamento, sem medir velocidade do ar. Vermelho indica o limite da escala ou mais."
-        LiveMode.DIFFERENCE -> "Mostra o que mudou desde a referência: ligue um aparelho e veja só o que esquentou. Mantenha a câmera parada."
-    })
-    if (i.liveMode == LiveMode.AIRFLOW) {
-        Chips(FlowView.entries, i.flowView, { it.label }) { view -> engine.edit { it.copy(flowView = view) } }
-        Hint(when (i.flowView) {
-            FlowView.NOW -> "Queda em relação à temperatura inicial."
-            FlowView.PEAK -> "Maior queda em cada ponto desde o início."
-            FlowView.RATE -> "Queda por segundo, atualizada a cada segundo."
+    Section("Imagem no tempo") {
+        Chips(LiveMode.entries, i.liveMode, {
+            when (it) { LiveMode.NORMAL -> "Normal"; LiveMode.HOLD_MAX -> "Reter máximas"; LiveMode.HOLD_MIN -> "Reter mínimas"; LiveMode.AIRFLOW -> "Fluxo de ar"; LiveMode.DIFFERENCE -> "Diferença" }
+        }) { v -> engine.setLiveMode(v) }
+        Hint(when (i.liveMode) {
+            LiveMode.NORMAL -> "Mostra o que a câmera vê agora."
+            LiveMode.HOLD_MAX -> "Cada pixel guarda o maior valor já visto. Bom para algo que pisca ou passa rápido. Mantenha a câmera parada."
+            LiveMode.HOLD_MIN -> "Cada pixel guarda o menor valor já visto."
+            LiveMode.AIRFLOW -> "Fixe a câmera e aponte para um pano úmido esticado. Aguarde 3 s com o ventilador desligado. As cores mostram resfriamento, sem medir velocidade do ar. Vermelho indica o limite da escala ou mais."
+            LiveMode.DIFFERENCE -> "Mostra o que mudou desde a referência: ligue um aparelho e veja só o que esquentou. Mantenha a câmera parada."
         })
-        Title("Limite do vermelho")
-        Chips(listOf(0.5f, 1f, 2f, 5f, 10f), i.flowSpan, {
-            "%.1f".format(it) + if (i.flowView == FlowView.RATE) " °C/s" else " °C"
-        }) { span -> engine.edit { it.copy(flowSpan = span) } }
+        if (i.liveMode == LiveMode.AIRFLOW) {
+            Chips(FlowView.entries, i.flowView, { it.label }) { view -> engine.edit { it.copy(flowView = view) } }
+            Hint(when (i.flowView) {
+                FlowView.NOW -> "Queda em relação à temperatura inicial."
+                FlowView.PEAK -> "Maior queda em cada ponto desde o início."
+                FlowView.RATE -> "Queda por segundo, atualizada a cada segundo."
+            })
+            Title("Limite do vermelho")
+            Chips(listOf(0.5f, 1f, 2f, 5f, 10f), i.flowSpan, {
+                "%.1f".format(it) + if (i.flowView == FlowView.RATE) " °C/s" else " °C"
+            }) { span -> engine.edit { it.copy(flowSpan = span) } }
+        }
+        if (i.liveMode != LiveMode.NORMAL) TextButton({ engine.restartHold() }) { Text("Recomeçar a partir de agora") }
     }
-    if (i.liveMode != LiveMode.NORMAL) TextButton({ engine.restartHold() }) { Text("Recomeçar a partir de agora") }
-    Title("Orientação")
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton({ engine.update(s.copy(rotation = (s.rotation + 1) % 4)) }) {
-            Icon(Icons.Rounded.RotateRight, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Girar 90°")
-        }
-        OutlinedButton({ engine.update(s.copy(mirror = !s.mirror)) }) {
-            Icon(Icons.Rounded.Flip, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (s.mirror) "Desespelhar" else "Espelhar")
-        }
-    }
-    Title("Temperatura ao longo do tempo")
-    val data = engine.trend.takeLast(600)
-    if (data.size > 2) {
-        val series = mutableListOf(
-            Series("máx", Hot, data.map { it.max }), Series("mín", Cold, data.map { it.min }), Series("centro", Color.White, data.map { it.center }),
-        )
-        val colors = listOf(Good, Accent, Color(0xFFD7A6FF), Color(0xFFFFE066))
-        data.last().shapes.keys.take(4).forEachIndexed { n, k -> series += Series(k, colors[n], data.map { it.shapes[k] }) }
-        LineChart(series, { formatValue(it, out?.celsius == true, out?.difference == true, s.unit) }, Modifier.fillMaxWidth())
-        engine.rate { it.center }?.let { r -> if (out?.celsius == true && !out.difference) Text("Centro: " + rateText(r, data.last().center, if (s.alarmHigh) s.alarmHighC else null, s.unit), fontSize = 13.sp, style = tnumStyle()) }
-        Hint("Últimos ${(data.last().time - data.first().time) / 1000} s, uma amostra a cada meio segundo.")
-    } else Hint("O gráfico aparece com a câmera ao vivo.")
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton({ engine.exportTrend() }) {
-            Icon(Icons.Rounded.Download, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Exportar planilha")
-        }
-        OutlinedButton({ engine.clearTrend() }) {
-            Icon(Icons.Rounded.DeleteOutline, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Limpar")
+    Section("Orientação") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ engine.update(s.copy(rotation = (s.rotation + 1) % 4)) }) {
+                Icon(Icons.Rounded.RotateRight, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Girar 90°")
+            }
+            OutlinedButton({ engine.update(s.copy(mirror = !s.mirror)) }) {
+                Icon(Icons.Rounded.Flip, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (s.mirror) "Desespelhar" else "Espelhar")
+            }
         }
     }
-    Title("Ajustar com termômetro")
-    Hint("Um assistente com a imagem na tela e a área de medição marcada.")
-    Button(openCalibration, Modifier.fillMaxWidth()) {
-        Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Abrir assistente de calibração")
+    Section("Temperatura ao longo do tempo") {
+        val data = engine.trend.takeLast(600)
+        if (data.size > 2) {
+            val series = mutableListOf(
+                Series("máx", Hot, data.map { it.max }), Series("mín", Cold, data.map { it.min }), Series("centro", Color.White, data.map { it.center }),
+            )
+            val colors = listOf(Good, Accent, Color(0xFFD7A6FF), Color(0xFFFFE066))
+            data.last().shapes.keys.take(4).forEachIndexed { n, k -> series += Series(k, colors[n], data.map { it.shapes[k] }) }
+            LineChart(series, { formatValue(it, out?.celsius == true, out?.difference == true, s.unit) }, Modifier.fillMaxWidth())
+            engine.rate { it.center }?.let { r -> if (out?.celsius == true && !out.difference) Text("Centro: " + rateText(r, data.last().center, if (s.alarmHigh) s.alarmHighC else null, s.unit), fontSize = 12.sp, style = tnumStyle()) }
+            Hint("Últimos ${(data.last().time - data.first().time) / 1000} s, uma amostra a cada meio segundo.")
+        } else Hint("O gráfico aparece com a câmera ao vivo.")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ engine.exportTrend() }) {
+                Icon(Icons.Rounded.Download, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Exportar planilha")
+            }
+            OutlinedButton({ engine.clearTrend() }) {
+                Icon(Icons.Rounded.DeleteOutline, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Limpar")
+            }
+        }
     }
-    EmissivityFinder(engine)
-    Title("Captura automática de recordes")
-    Hint("Tira uma foto ao começar e outra cada vez que a temperatura passar do recorde. Pode olhar a imagem inteira ou só as marcações.")
-    val searching = engine.recordStatus != null
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(engine.settings.recordHigh, { engine.update(engine.settings.copy(recordHigh = !engine.settings.recordHigh)) }, { Text("Nova máxima") }, enabled = !searching)
-        FilterChip(engine.settings.recordLow, { engine.update(engine.settings.copy(recordLow = !engine.settings.recordLow)) }, { Text("Nova mínima") }, enabled = !searching)
+    Section("Ajustar com termômetro") {
+        Hint("Um assistente com a imagem na tela e a área de medição marcada.")
+        Button(openCalibration, Modifier.fillMaxWidth()) {
+            Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Abrir assistente de calibração")
+        }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(!engine.settings.recordInShapes, { engine.update(engine.settings.copy(recordInShapes = false)) }, { Text("Imagem inteira") }, enabled = !searching)
-        FilterChip(engine.settings.recordInShapes, { engine.update(engine.settings.copy(recordInShapes = true)) }, { Text("Só nas marcações") }, enabled = !searching)
+    Section("Descobrir a emissividade") {
+        EmissivityFinder(engine)
     }
-    Knob("Variação mínima", engine.settings.recordStep, 0.3f..10f, formatValue(engine.settings.recordStep, true, true, engine.settings.unit).removePrefix("+"),
-        "Quanto precisa superar o recorde para tirar outra. A leitura tem de se manter por 1 segundo; há no mínimo 5 segundos entre fotos e no máximo 50.") { v ->
-        engine.update(engine.settings.copy(recordStep = Math.round(v * 10) / 10f))
+    Section("Captura automática de recordes") {
+        Hint("Tira uma foto ao começar e outra cada vez que a temperatura passar do recorde. Pode olhar a imagem inteira ou só as marcações.")
+        val searching = engine.recordStatus != null
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(engine.settings.recordHigh, { engine.update(engine.settings.copy(recordHigh = !engine.settings.recordHigh)) }, { Text("Nova máxima") }, enabled = !searching)
+            FilterChip(engine.settings.recordLow, { engine.update(engine.settings.copy(recordLow = !engine.settings.recordLow)) }, { Text("Nova mínima") }, enabled = !searching)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!engine.settings.recordInShapes, { engine.update(engine.settings.copy(recordInShapes = false)) }, { Text("Imagem inteira") }, enabled = !searching)
+            FilterChip(engine.settings.recordInShapes, { engine.update(engine.settings.copy(recordInShapes = true)) }, { Text("Só nas marcações") }, enabled = !searching)
+        }
+        Knob("Variação mínima", engine.settings.recordStep, 0.3f..10f, formatValue(engine.settings.recordStep, true, true, engine.settings.unit).removePrefix("+"),
+            "Quanto precisa superar o recorde para tirar outra. A leitura tem de se manter por 1 segundo; há no mínimo 5 segundos entre fotos e no máximo 50.") { v ->
+            engine.update(engine.settings.copy(recordStep = Math.round(v * 10) / 10f))
+        }
+        Button({ engine.toggleRecords() }, Modifier.fillMaxWidth(), enabled = engine.recordStatus != null || engine.source == Source.LIVE) {
+            Icon(if (engine.recordStatus != null) Icons.Rounded.Stop else Icons.Rounded.TrackChanges, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(if (engine.recordStatus != null) "Parar captura de recordes" else "Começar captura de recordes")
+        }
     }
-    Button({ engine.toggleRecords() }, Modifier.fillMaxWidth(), enabled = engine.recordStatus != null || engine.source == Source.LIVE) {
-        Icon(if (engine.recordStatus != null) Icons.Rounded.Stop else Icons.Rounded.TrackChanges, null, Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(if (engine.recordStatus != null) "Parar captura de recordes" else "Começar captura de recordes")
+    Section("Vídeo radiométrico") {
+        Hint("Guarda a temperatura de cada pixel: dá para tocar de novo, marcar pontos depois e exportar planilha. Fica na biblioteca (não é um MP4).")
+        Chips(listOf(5, 8, 25), engine.settings.rawFps, { "$it qps · ~${it * 3 / 2} MB/min" }) { engine.update(engine.settings.copy(rawFps = it)) }
+        Button({ engine.toggleRawVideo() }, Modifier.fillMaxWidth(), enabled = engine.rawStatus != null || engine.source == Source.LIVE) {
+            Icon(if (engine.rawStatus != null) Icons.Rounded.Stop else Icons.Rounded.FiberManualRecord, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(if (engine.rawStatus != null) "Parar vídeo radiométrico" else "Gravar vídeo radiométrico")
+        }
     }
-    Title("Vídeo radiométrico")
-    Hint("Guarda a temperatura de cada pixel: dá para tocar de novo, marcar pontos depois e exportar planilha. Fica na biblioteca (não é um MP4).")
-    Chips(listOf(5, 8, 25), engine.settings.rawFps, { "$it qps · ~${it * 3 / 2} MB/min" }) { engine.update(engine.settings.copy(rawFps = it)) }
-    Button({ engine.toggleRawVideo() }, Modifier.fillMaxWidth(), enabled = engine.rawStatus != null || engine.source == Source.LIVE) {
-        Icon(if (engine.rawStatus != null) Icons.Rounded.Stop else Icons.Rounded.FiberManualRecord, null, Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(if (engine.rawStatus != null) "Parar vídeo radiométrico" else "Gravar vídeo radiométrico")
+    Section("Panorama") {
+        Hint("Junta várias imagens numa só, maior. Mova devagar para o lado ou para cima, sem girar, numa cena com contornos. As emendas podem aparecer.")
+        Button({ engine.startPanorama() }, Modifier.fillMaxWidth(), enabled = engine.panoramaStatus == null && engine.source == Source.LIVE) {
+            Icon(Icons.Rounded.Panorama, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Começar panorama")
+        }
     }
-    Title("Panorama")
-    Hint("Junta várias imagens numa só, maior. Mova devagar para o lado ou para cima, sem girar, numa cena com contornos. As emendas podem aparecer.")
-    Button({ engine.startPanorama() }, Modifier.fillMaxWidth(), enabled = engine.panoramaStatus == null && engine.source == Source.LIVE) {
-        Icon(Icons.Rounded.Panorama, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Começar panorama")
-    }
-    Title("Ferramentas")
-    Button({ reporting = true }, Modifier.fillMaxWidth(), enabled = engine.scene != null) {
-        Icon(Icons.Rounded.PictureAsPdf, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Relatório PDF do que está na tela")
-    }
-    Toggle("Guardar também a foto comum", engine.keepPhoto, "Cada foto térmica leva junto uma foto da câmera do celular, para lembrar o que era. A câmera do celular fica ligada enquanto isto estiver ativo.") { on ->
-        if (on) requestCamera(); engine.keepVisiblePhoto(on)
-    }
-    Toggle("Som que acompanha a temperatura", engine.toning, "O apito fica mais agudo quando o centro da imagem está mais quente, dentro da escala atual. Bom para procurar olhando para o ambiente.") { engine.toggleTone() }
-    Toggle("Foto automática a cada ${s.timelapseSeconds} s", engine.timelapse, "Para acompanhar um aquecimento. O intervalo fica em Ajustes.") { engine.toggleTimelapse() }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton({ engine.exportMatrix() }) { Text("Exportar todas as temperaturas") }
+    Section("Ferramentas") {
+        Button({ reporting = true }, Modifier.fillMaxWidth(), enabled = engine.scene != null) {
+            Icon(Icons.Rounded.PictureAsPdf, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Relatório PDF do que está na tela")
+        }
+        Toggle("Guardar também a foto comum", engine.keepPhoto, "Cada foto térmica leva junto uma foto da câmera do celular, para lembrar o que era. A câmera do celular fica ligada enquanto isto estiver ativo.") { on ->
+            if (on) requestCamera(); engine.keepVisiblePhoto(on)
+        }
+        Toggle("Som que acompanha a temperatura", engine.toning, "O apito fica mais agudo quando o centro da imagem está mais quente, dentro da escala atual. Bom para procurar olhando para o ambiente.") { engine.toggleTone() }
+        Toggle("Foto automática a cada ${s.timelapseSeconds} s", engine.timelapse, "Para acompanhar um aquecimento. O intervalo fica em Ajustes.") { engine.toggleTimelapse() }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ engine.exportMatrix() }) { Text("Exportar todas as temperaturas") }
+        }
     }
 }

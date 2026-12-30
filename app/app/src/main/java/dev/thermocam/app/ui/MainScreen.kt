@@ -27,6 +27,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
 import dev.thermocam.app.*
 import dev.thermocam.app.core.*
@@ -34,7 +38,7 @@ import kotlinx.coroutines.delay
 
 private enum class Tab(val label: String, val icon: ImageVector) {
     IMAGE("Imagem", Icons.Rounded.Palette), SCALE("Escala", Icons.Rounded.Straighten), ISO("Faixa", Icons.Rounded.FilterAlt),
-    MEASURE("Medir", Icons.Rounded.CropFree), FUSION("Fusão", Icons.Rounded.Layers), MORE("Mais", Icons.Rounded.MoreHoriz),
+    MEASURE("Medir", Icons.Rounded.SquareFoot), FUSION("Fusão", Icons.Rounded.Layers), MORE("Mais", Icons.Rounded.MoreHoriz),
 }
 
 private enum class Screen { MAIN, SETTINGS, GUIDE, LIBRARY, CALIBRATE, COMPARE, PANORAMA }
@@ -94,7 +98,7 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(open.icon, null, tint = Accent, modifier = Modifier.size(18.dp))
-                            Text(open.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp).weight(1f))
+                            Text(open.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp).weight(1f))
                             IconButton({ topic = "Aba ${open.label}"; screen = Screen.GUIDE }, Modifier.size(36.dp)) {
                                 Icon(Icons.Rounded.HelpOutline, "Ajuda da aba", tint = Muted, modifier = Modifier.size(19.dp))
                             }
@@ -129,7 +133,8 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                             onIdleTap = actions.connect,
                         )
                         if (engine.scene == null) Empty(engine, actions, Modifier.align(Alignment.Center))
-                        Banners(engine, Modifier.align(Alignment.TopCenter))
+                        if (engine.stale) Box(Modifier.matchParentSize().background(Color(0x99090B10)))
+                        Banners(engine, actions.connect, Modifier.align(Alignment.TopCenter))
                         val out = engine.scene?.out
                         val results = out?.shapes.orEmpty().filter { (shape, _) -> engine.shapes.any { it.id == shape.id } }
                         if (out != null && results.size >= 2) {
@@ -173,7 +178,7 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                                     modifier = Modifier.size(19.dp),
                                 )
                             }
-                            if (hideMenu) {
+                            if (hideMenu && !engine.stale) {
                                 Box(
                                     Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp).size(44.dp).clip(CircleShape)
                                         .background(Color(0xB8090B10)).border(1.5.dp, Color.White.copy(alpha = 0.6f), CircleShape)
@@ -203,12 +208,15 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                     stage(Modifier.weight(1f).fillMaxHeight())
                     if (!hideMenu) Column(Modifier.width(360.dp).fillMaxHeight()) {
                         header()
-                        if (tab == null) { Readouts(engine); Spacer(Modifier.weight(1f)) } else panel(Modifier.weight(1f).fillMaxWidth())
+                        // o miolo rola em tela baixa, para o disparador e as abas nunca saírem da tela
+                        if (tab == null) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.SpaceBetween) {
+                            Readouts(engine)
+                            Column {
+                                SelectedShapeBar(engine, selectedId) { selectedId = null }
+                                QuickBar(engine, tool, selectedId, { tool = it }, { selectedId = it }, actions.requestCamera, oneLine = true)
+                            }
+                        } else panel(Modifier.weight(1f).fillMaxWidth())
                         PlaybackBar(engine)
-                        if (tab == null) {
-                            SelectedShapeBar(engine, selectedId) { selectedId = null }
-                            QuickBar(engine, tool, selectedId, { tool = it }, { selectedId = it }, actions.requestCamera)
-                        }
                         if (engine.source == Source.REVIEW) ReviewBar(engine) else Shutter(engine)
                         TabBar(tab, selectTab)
                     }
@@ -238,20 +246,14 @@ private fun Header(engine: Engine, library: () -> Unit, guide: () -> Unit, setti
     if (editingEmissivity) EmissivitySheet(engine) { editingEmissivity = false }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 2.dp, bottom = 0.dp)) {
         val color = when (engine.source) { Source.LIVE -> Good; Source.FROZEN -> Cold; Source.REVIEW -> Accent; else -> Muted }
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("ThermoCam", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Row(
-                    Modifier.clip(RoundedCornerShape(20.dp)).background(Panel)
-                        .border(1.dp, Hairline, RoundedCornerShape(20.dp))
-                        .padding(horizontal = 7.dp, vertical = 1.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(color))
-                    val extra = if (engine.source == Source.LIVE && engine.fps > 0) " · %.0f qps".format(engine.fps) else ""
-                    Text(engine.status + extra, color = Muted, fontSize = 10.sp, style = tnumStyle(), maxLines = 1)
-                }
+        Column(Modifier.weight(1f).padding(end = 6.dp)) {
+            Text("ThermoCam", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(color))
+                val extra = if (engine.source == Source.LIVE && engine.fps > 0) " · %.0f qps".format(engine.fps) else ""
+                // até duas linhas: os avisos de permissão e de falha precisam caber inteiros
+                Text(engine.status + extra, color = Muted, fontSize = 11.sp, lineHeight = 14.sp, style = tnumStyle(),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -288,7 +290,8 @@ private fun Readouts(engine: Engine) {
     val out = scene.out
     val s = engine.settings
     val unit = s.unit
-    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.fillMaxWidth().alpha(if (engine.stale) 0.4f else 1f).padding(horizontal = 10.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        fun toggled(name: String, on: Boolean) { engine.message = "Mira $name " + if (on) "ligada." else "desligada." }
         @Composable fun card(label: String, icon: ImageVector, v: Float, color: Color, active: Boolean, onToggle: () -> Unit) {
             Row(
                 Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Panel)
@@ -297,20 +300,23 @@ private fun Readouts(engine: Engine) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
-                Icon(icon, label, tint = if (active) color else Muted, modifier = Modifier.size(13.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(out.measureText(v, unit),
-                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold, style = tnumStyle(), maxLines = 1)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Icon(icon, null, tint = if (active) color else Muted, modifier = Modifier.size(12.dp))
+                        Text(label, fontSize = 11.sp, color = Muted, maxLines = 1)
+                    }
+                    Text(out.measureText(v, unit), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, style = tnumStyle(), maxLines = 1)
+                }
             }
         }
         card("Máxima", Icons.Rounded.ArrowUpward, out.shownMax.value, Hot, s.showHot) {
-            engine.update(s.copy(showHot = !s.showHot))
+            engine.update(s.copy(showHot = !s.showHot)); toggled("da máxima", !s.showHot)
         }
         card("Centro", Icons.Rounded.MyLocation, out.values.v[96 * 256 + 128], Color.White, s.showCenter) {
-            engine.update(s.copy(showCenter = !s.showCenter))
+            engine.update(s.copy(showCenter = !s.showCenter)); toggled("do centro", !s.showCenter)
         }
         card("Mínima", Icons.Rounded.ArrowDownward, out.shownMin.value, Cold, s.showCold) {
-            engine.update(s.copy(showCold = !s.showCold))
+            engine.update(s.copy(showCold = !s.showCold)); toggled("da mínima", !s.showCold)
         }
     }
 }
@@ -385,7 +391,7 @@ private fun SideLegend(engine: Engine) {
             horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             if (dragging == null) Icon(scaleIcon(mode), null, tint = if (locked) Accent else Muted, modifier = Modifier.size(11.dp))
-            Text(dragging?.let { draggedText(engine, it) } ?: scaleName(mode, true), fontSize = 10.sp,
+            Text(dragging?.let { draggedText(engine, it) } ?: scaleName(mode, true), fontSize = 11.sp,
                 color = if (dragging != null) Color.White else if (locked) Accent else Muted, maxLines = 2, textAlign = TextAlign.Center)
         }
     }
@@ -431,7 +437,7 @@ private fun Legend(engine: Engine) {
                 if (dragging == null) Icon(scaleIcon(mode), null, tint = if (locked) Accent else Muted, modifier = Modifier.size(11.dp))
                 Text(
                     dragging?.let { draggedText(engine, it) } ?: scaleName(mode, false),
-                    fontSize = 10.sp, color = if (dragging != null) Color.White else if (locked) Accent else Muted,
+                    fontSize = 11.sp, color = if (dragging != null) Color.White else if (locked) Accent else Muted,
                 )
             }
             Text(out.limitLabel(true, out.measureText(out.scaleHi, unit)), fontSize = 11.sp, style = tnumStyle(), textAlign = TextAlign.End,
@@ -460,11 +466,12 @@ private fun Shutter(engine: Engine) {
             )
         }
         Box(
-            Modifier.size(56.dp).clip(CircleShape)
+            Modifier.alpha(if (engine.stale) 0.35f else 1f).size(56.dp).clip(CircleShape)
                 .border(3.dp, if (engine.scene == null) Hairline else Color.White, CircleShape)
                 .padding(5.dp).clip(CircleShape)
                 .background(if (engine.scene == null) Muted.copy(alpha = 0.35f) else Color.White)
-                .clickable(enabled = engine.scene != null) { engine.capture() },
+                .clickable(enabled = engine.scene != null && !engine.stale) { engine.capture() }
+                .semantics { contentDescription = "Tirar foto" },
         )
         val recording = engine.recordingSeconds >= 0
         val recordEnabled = recording || engine.source == Source.LIVE
@@ -503,7 +510,7 @@ private fun TabBar(selected: Tab?, onSelect: (Tab) -> Unit) {
                     ) {
                         Icon(t.icon, t.label, tint = if (active) Accent else Muted, modifier = Modifier.size(19.dp))
                     }
-                    Text(t.label, fontSize = 10.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    Text(t.label, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (active) Accent else Muted)
                 }
             }
@@ -512,7 +519,7 @@ private fun TabBar(selected: Tab?, onSelect: (Tab) -> Unit) {
 }
 
 @Composable
-private fun Banners(engine: Engine, modifier: Modifier) {
+private fun Banners(engine: Engine, reconnect: () -> Unit, modifier: Modifier) {
     Column(modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         @Composable fun pill(text: String, icon: ImageVector?, color: Color, onClick: (() -> Unit)? = null) {
             Row(
@@ -526,6 +533,10 @@ private fun Banners(engine: Engine, modifier: Modifier) {
                 if (icon != null) Icon(icon, null, tint = Color.White, modifier = Modifier.size(14.dp))
                 Text(text, fontSize = 12.sp, color = Color.White, textAlign = TextAlign.Center, style = tnumStyle())
             }
+        }
+        if (engine.stale) {
+            pill("Câmera desconectada. Esta imagem é antiga.", Icons.Rounded.Warning, Color(0xEEC62828))
+            Button(reconnect) { Text("Reconectar") }
         }
         engine.alarm?.takeIf { engine.source == Source.LIVE }?.let { pill(it, Icons.Rounded.Warning, Color(0xDDC62828)) }
         if (engine.recordingSeconds >= 0) pill("GRAVANDO %d:%02d".format(engine.recordingSeconds / 60, engine.recordingSeconds % 60),
@@ -541,7 +552,6 @@ private fun Banners(engine: Engine, modifier: Modifier) {
             }
         }
         engine.scene?.out?.note?.let { pill(it, Icons.Rounded.Info, Color(0xCC6D4C00)) }
-        if (engine.source == Source.REVIEW) pill("Fechar captura", Icons.Rounded.Close, Color(0xE0232B3D)) { engine.closeReview() }
 
         val s = engine.settings
         val i = s.image
@@ -585,8 +595,12 @@ private fun Banners(engine: Engine, modifier: Modifier) {
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(label, fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Medium)
-                        Icon(Icons.Rounded.Refresh, "Reiniciar", tint = Color.White, modifier = Modifier.size(14.dp).clickable { engine.restartHold() })
-                        Icon(Icons.Rounded.Close, "Sair de $label", tint = Accent, modifier = Modifier.size(13.dp).clickable { engine.edit { it.copy(liveMode = LiveMode.NORMAL) } })
+                        Box(Modifier.size(32.dp).clip(CircleShape).clickable { engine.restartHold() }, contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Refresh, "Reiniciar", tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
+                        Box(Modifier.size(32.dp).clip(CircleShape).clickable { engine.setLiveMode(LiveMode.NORMAL) }, contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Close, "Sair de $label", tint = Accent, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
                 if (i.liveMode != LiveMode.AIRFLOW && i.hotSpots) modePill("Pontos quentes") { engine.edit { it.copy(hotSpots = false) } }
@@ -640,13 +654,14 @@ private fun Empty(engine: Engine, actions: Actions, modifier: Modifier) {
 @Composable
 private fun Toasts(engine: Engine) {
     val text = engine.message ?: return
-    val hasUndo = engine.undoShapes != null
-    LaunchedEffect(text) {
-        delay(if (hasUndo) 4500L else 2500L + text.length * 35L)
+    val undo = engine.undo?.takeIf { it.label == text && (it.onlyFor == null || it.onlyFor == engine.settings) }
+    val hasUndo = undo != null
+    LaunchedEffect(text, undo) {
+        delay(if (hasUndo) 6000L else 2500L + text.length * 35L)
         engine.message = null
         engine.clearUndo()
     }
-    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(top = 84.dp, start = 20.dp, end = 20.dp), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(top = if (engine.stale) 210.dp else 140.dp, start = 20.dp, end = 20.dp), contentAlignment = Alignment.TopCenter) {
         Row(
             Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xF21A202E))
                 .border(1.dp, Hairline, RoundedCornerShape(14.dp))
@@ -655,13 +670,13 @@ private fun Toasts(engine: Engine) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(text, textAlign = TextAlign.Center, fontSize = 12.sp, modifier = Modifier.weight(1f, fill = false))
+            Text(text, textAlign = TextAlign.Center, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.weight(1f, fill = false))
             if (hasUndo) {
                 Text(
                     "Desfazer",
                     fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Accent,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Accent.copy(alpha = 0.16f))
-                        .clickable { engine.restoreShapes() }
+                        .clickable { engine.runUndo() }
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             }

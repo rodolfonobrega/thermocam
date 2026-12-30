@@ -94,7 +94,7 @@ fun ComparePage(engine: Engine, a: Capture, b: Capture, onBack: () -> Unit) = Pa
             Hint("Mesma escala nas duas: ${v(c.lo)} a ${v(c.hi)}.", Modifier.padding(horizontal = 14.dp))
         }
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
-            if (c.shift.score < SHIFT_TRUSTED) Text("Não consegui alinhar as duas imagens: a diferença por ponto pode enganar. Fotografe do mesmo lugar.", color = Accent, fontSize = 13.sp)
+            if (c.shift.score < SHIFT_TRUSTED) Text("Não consegui alinhar as duas imagens: a diferença por ponto pode enganar. Fotografe do mesmo lugar.", color = Accent, fontSize = 12.sp)
             else Text("Imagens alinhadas: deslocamento ${c.shift.dx}, ${c.shift.dy} pixels (confiança ${(c.shift.score * 100).toInt()}%).", fontSize = 12.sp, color = Muted)
             @Composable fun row(name: String, x: Float, y: Float) = Text("$name: ${v(x)} → ${v(y)}  (${d(y - x)})", fontSize = 14.sp, style = tnumStyle(), modifier = Modifier.padding(vertical = 2.dp))
             row("Máxima", c.before.out.frameStats.max.value, c.after.out.frameStats.max.value)
