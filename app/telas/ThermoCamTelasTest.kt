@@ -50,6 +50,8 @@ class ThermoCamTelasTest {
     @Test fun atalhos() { open(); tap("Abrir atalhos"); shot("01b-atalhos") }
     @Test fun cenarios() { open(); tap("Abrir atalhos"); tap("Escolher cenário"); shot("01c-cenarios") }
     @Test fun escalaFixa() { open(); tap("Escala"); tap("Fixa"); shot("04b-escala-fixa") }
+    @Test fun fusaoMenu() { open(); tap("Fusão com a câmera"); shot("01d-fusao-menu") }
+    @Test fun fusaoAlinhar() { open(); tap("Fusão com a câmera"); tap("Fusão: Contornos"); tap("Fusão com a câmera"); tap("Alinhar na tela cheia"); shot("01e-alinhar") }
     @Test fun semCamera() { open(false); shot("02-sem-camera") }
     @Test fun abaImagem() { open(); tap("Imagem"); shot("03-aba-imagem") }
     @Test fun abaEscala() { open(); tap("Escala"); shot("04-aba-escala") }

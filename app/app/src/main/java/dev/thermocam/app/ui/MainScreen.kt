@@ -76,8 +76,12 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
             Screen.MAIN -> BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                 val wide = maxWidth > maxHeight
                 val panelHeight = maxHeight * 0.38f
-                BackHandler(enabled = hideMenu || quickOpen || selectedId != null || tab != null || tool != Tool.MOVE || engine.source == Source.REVIEW) {
-                    if (hideMenu) hideMenu = false
+                val aligning = aligningNow(engine)
+                // ao alinhar, o painel fecha e a imagem fica com a tela inteira
+                LaunchedEffect(aligning) { if (aligning) { tab = null; tool = Tool.MOVE; quickOpen = false; selectedId = null } }
+                BackHandler(enabled = aligning || hideMenu || quickOpen || selectedId != null || tab != null || tool != Tool.MOVE || engine.source == Source.REVIEW) {
+                    if (aligning) engine.toggleManualAlign()
+                    else if (hideMenu) hideMenu = false
                     else if (quickOpen) quickOpen = false
                     else if (selectedId != null) selectedId = null
                     else if (tab != null || tool != Tool.MOVE) { tab = null; tool = Tool.MOVE }
@@ -140,7 +144,7 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                         )
                         if (engine.scene == null) Empty(engine, actions, Modifier.align(Alignment.Center))
                         if (engine.stale) Box(Modifier.matchParentSize().background(Color(0x99090B10)))
-                        Banners(engine, actions.connect, Modifier.align(Alignment.TopCenter))
+                        if (!aligningNow(engine)) Banners(engine, actions.connect, Modifier.align(Alignment.TopCenter))
                         val out = engine.scene?.out
                         val results = out?.shapes.orEmpty().filter { (shape, _) -> engine.shapes.any { it.id == shape.id } }
                         if (out != null && results.size >= 2) {
@@ -167,7 +171,7 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                                 if (results.size > 2) Icon(Icons.Rounded.SwapHoriz, null, tint = Muted, modifier = Modifier.size(12.dp))
                             }
                         }
-                        if (engine.scene != null) {
+                        if (engine.scene != null && !aligningNow(engine)) {
                             Box(
                                 Modifier.align(Alignment.TopEnd).padding(1.dp).size(48.dp).clip(CircleShape)
                                     .clickable {
@@ -213,7 +217,17 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                     }
                 }
 
-                if (wide) Row(Modifier.fillMaxSize()) {
+                if (aligning) Column(Modifier.fillMaxSize()) {
+                    picture(Modifier.weight(1f).fillMaxWidth())
+                    Text("Arraste a foto para encaixar; a pinça dá zoom nela.", fontSize = 12.sp, color = Muted,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp))
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton({ engine.autoAlignFusion() }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = !engine.aligning) {
+                            Text(if (engine.aligning) "Alinhando…" else "Alinhar sozinho")
+                        }
+                        Button({ engine.toggleManualAlign() }, Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Concluir ajuste") }
+                    }
+                } else if (wide) Row(Modifier.fillMaxSize()) {
                     stage(Modifier.weight(1f).fillMaxHeight())
                     if (!hideMenu) Column(Modifier.width(360.dp).fillMaxHeight()) {
                         header()
@@ -226,7 +240,7 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                             }
                         } else panel(Modifier.weight(1f).fillMaxWidth())
                         PlaybackBar(engine)
-                        if (engine.source == Source.REVIEW) ReviewBar(engine) else Shutter(engine)
+                        if (engine.source == Source.REVIEW) ReviewBar(engine) else Shutter(engine, trailing = { FusionButton(engine, actions.requestCamera) })
                         TabBar(tab, selectTab)
                     }
                 } else Column(Modifier.fillMaxSize()) {
@@ -245,7 +259,7 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
                             if (engine.source == Source.REVIEW) {
                                 QuickToggle(quickOpen, Modifier.align(Alignment.Start).padding(start = 12.dp)) { quickOpen = !quickOpen }
                                 ReviewBar(engine)
-                            } else Shutter(engine) { QuickToggle(quickOpen, Modifier) { quickOpen = !quickOpen } }
+                            } else Shutter(engine, { QuickToggle(quickOpen, Modifier) { quickOpen = !quickOpen } }) { FusionButton(engine, actions.requestCamera) }
                         } else panel(Modifier.height(panelHeight).fillMaxWidth())
                         TabBar(tab, selectTab)
                     }
@@ -253,6 +267,46 @@ fun App(engine: Engine, actions: Actions) = ThermoTheme {
             }
         }
         Toasts(engine)
+    }
+}
+
+private fun aligningNow(engine: Engine) = engine.aligningByHand && engine.settings.fusion != Fusion.OFF
+
+/** Fusão sempre à mão, ao lado do disparador: modos e alinhamento sem abrir a aba. */
+@Composable
+private fun FusionButton(engine: Engine, requestCamera: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    val s = engine.settings
+    val on = s.fusion != Fusion.OFF
+    Box {
+        Box(Modifier.size(48.dp).clip(CircleShape).clickable { menu = true }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(44.dp).background(if (on) Accent.copy(alpha = 0.18f) else Panel, CircleShape)
+                .border(1.dp, if (on) Accent else Outline, CircleShape))
+            Icon(Icons.Rounded.Layers, "Fusão com a câmera", tint = if (on) Accent else Color.White, modifier = Modifier.size(22.dp))
+        }
+        DropdownMenu(menu, { menu = false }) {
+            for (m in Fusion.entries) {
+                val label = when (m) {
+                    Fusion.OFF -> "Fusão desligada"
+                    Fusion.DETAIL -> "Fusão: Detalhes"
+                    Fusion.EDGES -> "Fusão: Contornos"
+                    Fusion.BLEND -> "Fusão: Mistura"
+                    Fusion.SPLIT -> "Fusão: Cortina"
+                }
+                DropdownMenuItem(
+                    text = { Text(label, fontWeight = if (s.fusion == m) FontWeight.Bold else FontWeight.Normal) },
+                    onClick = { menu = false; if (m != Fusion.OFF) requestCamera(); engine.update(s.copy(fusion = m)) },
+                    trailingIcon = if (s.fusion == m) { { Icon(Icons.Rounded.Check, null, tint = Accent, modifier = Modifier.size(16.dp)) } } else null,
+                )
+            }
+            if (on) {
+                HorizontalDivider()
+                DropdownMenuItem(text = { Text("Alinhar na tela cheia") }, onClick = { menu = false; engine.toggleManualAlign() },
+                    leadingIcon = { Icon(Icons.Rounded.OpenWith, null, modifier = Modifier.size(18.dp)) })
+                DropdownMenuItem(text = { Text("Alinhar sozinho") }, enabled = !engine.aligning, onClick = { menu = false; engine.autoAlignFusion() },
+                    leadingIcon = { Icon(Icons.Rounded.AutoFixHigh, null, modifier = Modifier.size(18.dp)) })
+            }
+        }
     }
 }
 
@@ -319,22 +373,23 @@ private fun Readouts(engine: Engine, compact: Boolean = false) {
     val out = scene.out
     val s = engine.settings
     val unit = s.unit
-    Row(Modifier.fillMaxWidth().alpha(if (engine.stale) 0.4f else 1f).padding(horizontal = 10.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.fillMaxWidth().alpha(if (engine.stale) 0.4f else 1f).padding(horizontal = 10.dp, vertical = if (compact) 0.dp else 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         fun toggled(name: String, on: Boolean) { engine.message = "Mira $name " + if (on) "ligada." else "desligada." }
         @Composable fun card(label: String, icon: ImageVector, v: Float, color: Color, active: Boolean, onToggle: () -> Unit) {
             Row(
-                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Panel)
-                    .border(1.dp, if (active) color.copy(alpha = 0.45f) else Outline, RoundedCornerShape(12.dp))
+                // em pé não há caixa: só o texto, para a altura ficar com a imagem
+                Modifier.weight(1f).clip(RoundedCornerShape(if (compact) 6.dp else 12.dp))
+                    .then(if (compact) Modifier else Modifier.background(Panel)
+                        .border(1.dp, if (active) color.copy(alpha = 0.45f) else Outline, RoundedCornerShape(12.dp)))
                     .clickable(onClick = onToggle)
                     .semantics { stateDescription = if (active) "ligada" else "desligada" }
-                    .then(if (compact) Modifier.heightIn(min = 48.dp) else Modifier)
-                    .padding(vertical = if (compact) 2.dp else 5.dp, horizontal = 6.dp),
+                    .padding(vertical = if (compact) 1.dp else 5.dp, horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
                 if (compact) {
                     Icon(icon, label, tint = if (active) color else Muted, modifier = Modifier.padding(end = 4.dp).size(14.dp))
-                    Text(out.measureText(v, unit), fontSize = 14.sp, fontWeight = FontWeight.Bold, style = tnumStyle(), maxLines = 1)
+                    Text(out.measureText(v, unit), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (active) Color.White else Muted, style = tnumStyle(), maxLines = 1)
                 } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         Icon(icon, null, tint = if (active) color else Muted, modifier = Modifier.size(12.dp))
@@ -485,7 +540,7 @@ private fun Legend(engine: Engine) {
 }
 
 @Composable
-private fun Shutter(engine: Engine, leading: (@Composable () -> Unit)? = null) {
+private fun Shutter(engine: Engine, leading: (@Composable () -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
         leading?.invoke()
         val stopped = engine.source == Source.FROZEN
@@ -529,7 +584,7 @@ private fun Shutter(engine: Engine, leading: (@Composable () -> Unit)? = null) {
                 modifier = Modifier.size(20.dp),
             )
         }
-        if (leading != null) Spacer(Modifier.size(48.dp))
+        if (trailing != null) trailing() else if (leading != null) Spacer(Modifier.size(48.dp))
     }
 }
 

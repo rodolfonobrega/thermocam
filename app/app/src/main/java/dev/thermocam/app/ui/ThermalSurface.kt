@@ -261,24 +261,8 @@ fun ThermalSurface(
                 }
             }
         }
-        if (alignByHand) {
-            Row(
-                Modifier.align(Alignment.TopCenter).padding(8.dp)
-                    .clip(RoundedCornerShape(16.dp)).background(Color(0xE0090B10))
-                    .border(1.dp, Accent, RoundedCornerShape(16.dp))
-                    .clickable { engine.toggleManualAlign() }
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(Icons.Rounded.OpenWith, null, tint = Accent, modifier = Modifier.size(16.dp))
-                Text("Arraste a foto · pinça = zoom", fontSize = 12.sp, color = Color.White)
-                Text("Concluir", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Accent)
-            }
-        }
         if (alignByHand && engine.scene != null) {
-            // acima do disparador e da diferença entre áreas, que ficam rente à base
-            Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row {
                     OverlayButton(Icons.Rounded.KeyboardArrowUp, "Mover para cima") { nudge(0f, -1f) }
                 }

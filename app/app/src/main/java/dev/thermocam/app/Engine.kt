@@ -498,7 +498,6 @@ class Engine(private val context: Context) {
     fun toggleManualAlign() {
         if (!aligningByHand && settings.fusion == Fusion.OFF) { message = "Ligue a fusão (aba Fusão) para ajustar o encaixe."; return }
         aligningByHand = !aligningByHand
-        if (aligningByHand) message = "Arraste para mover a foto; use a pinça para dar zoom nela."
     }
 
     /**
